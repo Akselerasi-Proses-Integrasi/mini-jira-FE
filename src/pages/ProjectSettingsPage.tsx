@@ -1,188 +1,498 @@
-import { useOutletContext } from 'react-router-dom';
 import { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
-import type { Project } from '../types';
-import Modal from '../components/ui/Modal';
+import { useOutletContext, Link } from 'react-router-dom';
+import { Plus, Trash2, UserPlus } from 'lucide-react';
+import type { Project, ProjectMember, UserRole } from '../types';
 
 export default function ProjectSettingsPage() {
   const { project } = useOutletContext<{ project: Project }>();
-  const [hasTeamLeader, setHasTeamLeader] = useState(project.hasTeamLeader);
-  const [approvalMode, setApprovalMode] = useState(project.approvalMode);
-  const [showCloseModal, setShowCloseModal] = useState(false);
+  const [status, setStatus] = useState<'active' | 'closed'>(project.status);
+  const [hasTeamLeader, setHasTeamLeader] = useState<boolean>(project.hasTeamLeader);
+  const [approvalMode, setApprovalMode] = useState<'default' | 'restricted'>(project.approvalMode);
+  const [members, setMembers] = useState<ProjectMember[]>(project.members);
+  const [inviteEmail, setInviteEmail] = useState('');
 
-  const isActive = project.status === 'active';
+  const handleSave = () => {
+    alert('Pengaturan proyek dan manajemen tim berhasil disimpan!');
+  };
+
+  const handleInvite = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    const email = inviteEmail.trim();
+    const name = email.split('@')[0].replace('.', ' ');
+    const formattedName = name
+      .split(' ')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+    
+    const newMember: ProjectMember = {
+      user: {
+        id: 'u_' + Date.now(),
+        name: formattedName,
+        email: email,
+        avatar: formattedName.charAt(0).toUpperCase(),
+      },
+      role: 'member',
+      joinedAt: new Date().toISOString().split('T')[0],
+    };
+    setMembers([...members, newMember]);
+    setInviteEmail('');
+  };
+
+  const handleRemoveMember = (userId: string) => {
+    if (members.length <= 1) {
+      alert('Proyek minimal harus memiliki 1 anggota.');
+      return;
+    }
+    setMembers(members.filter((m) => m.user.id !== userId));
+  };
+
+  const handleRoleChange = (userId: string, newRole: UserRole) => {
+    setMembers(
+      members.map((m) => {
+        if (m.user.id === userId) {
+          return { ...m, role: newRole };
+        }
+        return m;
+      })
+    );
+  };
 
   return (
-    <div className="fade-in">
-      <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 700, marginBottom: 'var(--space-6)' }}>
-        Pengaturan Proyek
-      </h3>
-
-      {/* Team Structure */}
-      <div className="settings-section">
-        <div className="settings-section__title">Struktur Tim</div>
-        <p className="settings-section__description">
-          Aktifkan atau nonaktifkan peran Team Leader pada proyek ini.
-        </p>
-        <div className="settings-row">
-          <div className="settings-row__info">
-            <h4>Peran Team Leader</h4>
-            <p>
-              {hasTeamLeader
-                ? 'Team Leader aktif. Anggota dapat ditetapkan sebagai Team Leader untuk membantu mengelola proyek.'
-                : 'Team Leader nonaktif. Proyek hanya memiliki Owner dan Member.'}
-            </p>
-          </div>
-          <div
-            className={`form-toggle ${hasTeamLeader ? 'form-toggle--active' : ''}`}
-            onClick={() => isActive && setHasTeamLeader(!hasTeamLeader)}
-            style={{ cursor: isActive ? 'pointer' : 'not-allowed', opacity: isActive ? 1 : 0.5 }}
-          >
-            <div className="form-toggle__switch" />
-          </div>
-        </div>
+    <div style={{ padding: '28px 36px', maxWidth: '1400px', margin: '0 auto' }} className="fade-in">
+      {/* Breadcrumbs */}
+      <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '16px', fontWeight: 500 }}>
+        <Link to="/dashboard" style={{ color: '#6B7280', textDecoration: 'none' }}>
+          Dasbor
+        </Link>{' '}
+        <span style={{ margin: '0 6px' }}>/</span>
+        <Link to={`/project/${project.id}/overview`} style={{ color: '#4B5563', textDecoration: 'none' }}>
+          {project.name}
+        </Link>{' '}
+        <span style={{ margin: '0 6px' }}>/</span>
+        <span style={{ color: '#000000', fontWeight: 600 }}>Pengaturan</span>
       </div>
 
-      {/* Approval Mode */}
-      <div className="settings-section">
-        <div className="settings-section__title">Mode Approval</div>
-        <p className="settings-section__description">
-          Tentukan siapa yang dapat meng-approve task dari status "Waiting Approval" menjadi "Done".
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 'var(--space-3)',
-              padding: 'var(--space-4)',
-              border: `2px solid ${approvalMode === 'default' ? 'var(--color-primary)' : 'var(--color-border)'}`,
-              borderRadius: 'var(--radius-md)',
-              cursor: isActive ? 'pointer' : 'not-allowed',
-              opacity: isActive ? 1 : 0.5,
-              transition: 'all var(--transition-fast)',
-            }}
-            onClick={() => isActive && setApprovalMode('default')}
-          >
-            <input
-              type="radio"
-              name="approval"
-              checked={approvalMode === 'default'}
-              readOnly
-              style={{ marginTop: 4, accentColor: 'var(--color-primary)' }}
-            />
-            <div>
-              <div style={{ fontWeight: 600, marginBottom: 2 }}>Default</div>
-              <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-                Member dapat mengubah status task dari Waiting Approval langsung menjadi Done secara mandiri.
-              </div>
-            </div>
-          </label>
-
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 'var(--space-3)',
-              padding: 'var(--space-4)',
-              border: `2px solid ${approvalMode === 'restricted' ? 'var(--color-primary)' : 'var(--color-border)'}`,
-              borderRadius: 'var(--radius-md)',
-              cursor: isActive ? 'pointer' : 'not-allowed',
-              opacity: isActive ? 1 : 0.5,
-              transition: 'all var(--transition-fast)',
-            }}
-            onClick={() => isActive && setApprovalMode('restricted')}
-          >
-            <input
-              type="radio"
-              name="approval"
-              checked={approvalMode === 'restricted'}
-              readOnly
-              style={{ marginTop: 4, accentColor: 'var(--color-primary)' }}
-            />
-            <div>
-              <div style={{ fontWeight: 600, marginBottom: 2 }}>Restricted</div>
-              <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-                Hanya Project Owner atau Team Leader yang dapat meng-approve task dari Waiting Approval menjadi Done.
-              </div>
-            </div>
-          </label>
-        </div>
-      </div>
-
-      {/* Danger Zone */}
+      {/* Header Section */}
       <div
-        className="settings-section"
-        style={{ borderColor: isActive ? 'var(--color-danger)' : 'var(--color-accent)' }}
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          marginBottom: '28px',
+          flexWrap: 'wrap',
+          gap: '16px',
+        }}
       >
-        <div className="settings-section__title">
-          {isActive ? '🔴 Zona Berbahaya' : '🟢 Buka Kembali Proyek'}
+        <div>
+          <h1 style={{ fontSize: '26px', fontWeight: 700, color: '#000000', marginBottom: '8px', letterSpacing: '-0.02em' }}>
+            Pengaturan Proyek &amp; Manajemen Tim
+          </h1>
+          <p style={{ fontSize: '14px', color: '#6B7280', margin: 0 }}>
+            Kelola konfigurasi dasar proyek, peran akses, dan anggota tim yang bertugas.
+          </p>
         </div>
-        <p className="settings-section__description">
-          {isActive
-            ? 'Menutup proyek akan mengunci semua sprint, task, dan komentar menjadi read-only.'
-            : 'Proyek ini dalam status Closed. Anda dapat membukanya kembali untuk melanjutkan pekerjaan.'}
-        </p>
+
         <button
-          className={isActive ? 'btn btn--danger' : 'btn btn--accent'}
-          onClick={() => {
-            if (isActive) {
-              setShowCloseModal(true);
-            } else {
-              alert('Proyek berhasil dibuka kembali!');
-            }
+          onClick={handleSave}
+          style={{
+            padding: '10px 20px',
+            backgroundColor: '#000000',
+            color: '#FFFFFF',
+            fontSize: '13px',
+            fontWeight: 700,
+            border: 'none',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
+            transition: 'opacity 0.15s',
           }}
+          onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.85')}
+          onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
         >
-          {isActive ? 'Tutup Proyek' : 'Buka Kembali Proyek'}
+          Simpan Perubahan
         </button>
       </div>
 
-      {/* Close Project Confirmation Modal */}
-      <Modal
-        isOpen={showCloseModal}
-        onClose={() => setShowCloseModal(false)}
-        title="Tutup Proyek"
-        footer={
-          <>
-            <button className="btn btn--secondary" onClick={() => setShowCloseModal(false)}>
-              Batal
-            </button>
-            <button
-              className="btn btn--danger"
-              onClick={() => {
-                setShowCloseModal(false);
-                alert('Proyek berhasil ditutup!');
+      {/* Two Column Grid */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))',
+          gap: '28px',
+          alignItems: 'start',
+        }}
+      >
+        {/* LEFT COLUMN: Konfigurasi Umum */}
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #E5E7EB',
+            borderRadius: '6px',
+            padding: '28px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+          }}
+        >
+          <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#000000', marginBottom: '24px', letterSpacing: '-0.01em' }}>
+            Konfigurasi Umum
+          </h3>
+
+          {/* STATUS PROYEK */}
+          <div style={{ marginBottom: '24px' }}>
+            <label
+              style={{
+                display: 'block',
+                fontSize: '11px',
+                fontWeight: 700,
+                color: '#111827',
+                letterSpacing: '0.05em',
+                marginBottom: '8px',
               }}
             >
-              Ya, Tutup Proyek
-            </button>
-          </>
-        }
-      >
-        <div style={{ textAlign: 'center', padding: 'var(--space-4) 0' }}>
-          <div
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: 'var(--radius-full)',
-              background: 'var(--color-danger-light)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto var(--space-5)',
-            }}
-          >
-            <AlertTriangle size={28} color="var(--color-danger)" />
+              STATUS PROYEK
+            </label>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as 'active' | 'closed')}
+              style={{
+                width: '100%',
+                padding: '10px 14px',
+                fontSize: '14px',
+                fontWeight: 600,
+                border: '1px solid #D1D5DB',
+                borderRadius: '4px',
+                outline: 'none',
+                color: status === 'active' ? '#166534' : '#374151',
+                backgroundColor: status === 'active' ? '#F0FDF4' : '#F3F4F6',
+                cursor: 'pointer',
+              }}
+            >
+              <option value="active">Aktif &mdash; Proyek sedang berjalan</option>
+              <option value="closed">Tutup &mdash; Proyek selesai atau dibatalkan</option>
+            </select>
           </div>
-          <h4 style={{ marginBottom: 'var(--space-3)', fontSize: 'var(--font-size-md)' }}>
-            Yakin ingin menutup proyek ini?
-          </h4>
-          <p style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)', lineHeight: 1.6 }}>
-            Semua sprint, task, dan komentar akan dikunci menjadi <strong>read-only</strong>. Anda masih dapat membuka
-            kembali proyek ini nanti.
-          </p>
+
+          {/* PERAN KETUA TIM (TEAM LEADER) */}
+          <div style={{ marginBottom: '24px', paddingBottom: '24px', borderBottom: '1px solid #F3F4F6' }}>
+            <label
+              style={{
+                display: 'block',
+                fontSize: '11px',
+                fontWeight: 700,
+                color: '#111827',
+                letterSpacing: '0.05em',
+                marginBottom: '12px',
+              }}
+            >
+              PERAN KETUA TIM (TEAM LEADER)
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 700, color: '#111827', marginBottom: '2px' }}>
+                  Aktifkan Peran Ketua Tim
+                </div>
+                <div style={{ fontSize: '12px', color: '#6B7280' }}>
+                  Izinkan penunjukan lead khusus untuk mengelola sprint.
+                </div>
+              </div>
+              <div
+                onClick={() => setHasTeamLeader(!hasTeamLeader)}
+                style={{
+                  width: '44px',
+                  height: '24px',
+                  backgroundColor: hasTeamLeader ? '#3B82F6' : '#E5E7EB',
+                  borderRadius: '12px',
+                  position: 'relative',
+                  cursor: 'pointer',
+                  transition: 'background-color 0.2s',
+                  flexShrink: 0,
+                }}
+              >
+                <div
+                  style={{
+                    width: '18px',
+                    height: '18px',
+                    backgroundColor: '#FFFFFF',
+                    borderRadius: '50%',
+                    position: 'absolute',
+                    top: '3px',
+                    left: hasTeamLeader ? '23px' : '3px',
+                    transition: 'left 0.2s',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* APPROVAL MODE */}
+          <div>
+            <label
+              style={{
+                display: 'block',
+                fontSize: '11px',
+                fontWeight: 700,
+                color: '#111827',
+                letterSpacing: '0.05em',
+                marginBottom: '8px',
+              }}
+            >
+              APPROVAL MODE
+            </label>
+            <select
+              value={approvalMode}
+              onChange={(e) => setApprovalMode(e.target.value as 'default' | 'restricted')}
+              style={{
+                width: '100%',
+                padding: '10px 14px',
+                fontSize: '14px',
+                border: '1px solid #D1D5DB',
+                borderRadius: '4px',
+                outline: 'none',
+                color: '#111827',
+                backgroundColor: '#FFFFFF',
+                cursor: 'pointer',
+              }}
+            >
+              <option value="restricted">Restricted &mdash; Hanya Owner dan Team Leader yang dapat menyetujui task.</option>
+              <option value="default">Default &mdash; Member dapat melakukan approve sendiri secara mandiri.</option>
+            </select>
+            <p style={{ fontSize: '12px', color: '#6B7280', marginTop: '8px', lineHeight: 1.4 }}>
+              {approvalMode === 'restricted'
+                ? 'Pada mode ini, setiap task yang diselesaikan member akan masuk status "Waiting Approval" dan memerlukan validasi dari atasan.'
+                : 'Pada mode default, seluruh anggota tim memiliki hak akses penuh untuk menandai task sebagai "Done".'}
+            </p>
+          </div>
         </div>
-      </Modal>
+
+        {/* RIGHT COLUMN: Manajemen Tim */}
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #E5E7EB',
+            borderRadius: '6px',
+            padding: '28px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          {/* Card Header Row */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+            <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#000000', margin: 0, letterSpacing: '-0.01em' }}>
+              Manajemen Tim
+            </h3>
+            <span
+              style={{
+                backgroundColor: '#F3F4F6',
+                color: '#4B5563',
+                fontSize: '12px',
+                fontWeight: 700,
+                padding: '3px 10px',
+                borderRadius: '12px',
+              }}
+            >
+              {members.length} Anggota
+            </span>
+          </div>
+
+          {/* UNDANG ANGGOTA BARU */}
+          <form onSubmit={handleInvite} style={{ marginBottom: '28px', paddingBottom: '24px', borderBottom: '1px solid #F3F4F6' }}>
+            <label
+              style={{
+                display: 'block',
+                fontSize: '11px',
+                fontWeight: 700,
+                color: '#111827',
+                letterSpacing: '0.05em',
+                marginBottom: '8px',
+              }}
+            >
+              UNDANG ANGGOTA BARU
+            </label>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <input
+                type="email"
+                placeholder="nama@perusahaan.com..."
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                required
+                style={{
+                  flex: 1,
+                  padding: '10px 14px',
+                  fontSize: '13px',
+                  border: '1px solid #D1D5DB',
+                  borderRadius: '4px',
+                  outline: 'none',
+                  color: '#111827',
+                }}
+                onFocus={(e) => (e.target.style.borderColor = '#000000')}
+                onBlur={(e) => (e.target.style.borderColor = '#D1D5DB')}
+              />
+              <button
+                type="submit"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '10px 16px',
+                  backgroundColor: '#000000',
+                  color: '#FFFFFF',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  border: 'none',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <Plus size={16} />
+                Undang
+              </button>
+            </div>
+          </form>
+
+          {/* DAFTAR ANGGOTA */}
+          <div>
+            <label
+              style={{
+                display: 'block',
+                fontSize: '11px',
+                fontWeight: 700,
+                color: '#6B7280',
+                letterSpacing: '0.05em',
+                marginBottom: '14px',
+              }}
+            >
+              DAFTAR ANGGOTA
+            </label>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {members.map((member) => {
+                const isOwner = member.role === 'owner';
+                const isLeader = member.role === 'team_leader';
+
+                return (
+                  <div
+                    key={member.user.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '12px 14px',
+                      backgroundColor: '#F9FAFB',
+                      border: '1px solid #E5E7EB',
+                      borderRadius: '6px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <div
+                        style={{
+                          width: '34px',
+                          height: '34px',
+                          borderRadius: '50%',
+                          backgroundColor: isOwner ? '#1D4ED8' : isLeader ? '#166534' : '#4B5563',
+                          color: '#FFFFFF',
+                          fontWeight: 700,
+                          fontSize: '13px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {member.user.avatar}
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>
+                          {member.user.name}
+                        </div>
+                        <div style={{ fontSize: '11px', color: '#6B7280' }}>
+                          {member.user.email}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      {isOwner && (
+                        <span
+                          style={{
+                            backgroundColor: '#DBEAFE',
+                            color: '#1D4ED8',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            padding: '3px 10px',
+                            borderRadius: '12px',
+                            letterSpacing: '0.03em',
+                          }}
+                        >
+                          PEMILIK
+                        </span>
+                      )}
+
+                      {isLeader && (
+                        <span
+                          style={{
+                            backgroundColor: '#DCFCE7',
+                            color: '#166534',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            padding: '3px 10px',
+                            borderRadius: '12px',
+                            letterSpacing: '0.03em',
+                          }}
+                        >
+                          KETUA TIM
+                        </span>
+                      )}
+
+                      {!isOwner && !isLeader && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <select
+                            value={member.role}
+                            onChange={(e) => handleRoleChange(member.user.id, e.target.value as UserRole)}
+                            style={{
+                              padding: '4px 8px',
+                              fontSize: '12px',
+                              border: '1px solid #D1D5DB',
+                              borderRadius: '4px',
+                              backgroundColor: '#FFFFFF',
+                              color: '#374151',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <option value="member">Member</option>
+                            <option value="team_leader">Team Leader</option>
+                            <option value="owner">Owner</option>
+                          </select>
+
+                          <button
+                            onClick={() => handleRemoveMember(member.user.id)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: '#9CA3AF',
+                              cursor: 'pointer',
+                              padding: '4px',
+                              display: 'flex',
+                              alignItems: 'center',
+                            }}
+                            title="Hapus anggota"
+                            onMouseEnter={(e) => (e.currentTarget.style.color = '#EF4444')}
+                            onMouseLeave={(e) => (e.currentTarget.style.color = '#9CA3AF')}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

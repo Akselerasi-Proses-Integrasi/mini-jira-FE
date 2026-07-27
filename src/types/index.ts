@@ -43,6 +43,13 @@ export interface Project {
   createdAt: string;
 }
 
+export interface SprintAttachment {
+  id: string;
+  name: string;
+  size: string;
+  type?: 'pdf' | 'doc' | 'other';
+}
+
 export interface Sprint {
   id: string;
   projectId: string;
@@ -52,6 +59,8 @@ export interface Sprint {
   startDate: string;
   endDate: string;
   tasks: Task[];
+  notesUrl?: string;
+  attachments?: SprintAttachment[];
 }
 
 export interface Task {
@@ -63,6 +72,9 @@ export interface Task {
   description: string;
   status: TaskStatus;
   priority: 'low' | 'medium' | 'high' | 'critical';
+  category?: 'DESIGN' | 'FRONTEND' | 'BACKEND' | 'OPS';
+  creatorTeam?: string;
+  haltedReason?: string;
   assignee?: User;
   reporter: User;
   comments: Comment[];
@@ -78,6 +90,7 @@ export interface Comment {
   imageUrl?: string;
   hyperlink?: string;
   createdAt: string;
+  timeString?: string;
 }
 
 // Status label maps

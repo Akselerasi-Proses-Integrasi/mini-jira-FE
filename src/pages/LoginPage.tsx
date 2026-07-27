@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -15,106 +13,205 @@ export default function LoginPage() {
     setTimeout(() => {
       setIsLoading(false);
       navigate('/dashboard');
-    }, 800);
+    }, 600);
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-card slide-up">
-        <div className="auth-card__logo">
-          <div className="auth-card__logo-icon">M</div>
-          <span className="auth-card__logo-text">Mini Jira</span>
+    <div
+      style={{
+        minHeight: '100vh',
+        width: '100vw',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#F3F4F6', // Light gray background per Gambar 1
+        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+        padding: '20px',
+      }}
+    >
+      <div
+        className="slide-up"
+        style={{
+          width: '100%',
+          maxWidth: '420px',
+          backgroundColor: '#FFFFFF',
+          border: '1px solid #E5E7EB',
+          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.04)',
+          padding: '40px 36px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+        }}
+      >
+        {/* Header Logo */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
+          <div
+            style={{
+              width: '28px',
+              height: '28px',
+              backgroundColor: '#000000',
+              color: '#FFFFFF',
+              fontWeight: 700,
+              fontSize: '14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: '4px',
+            }}
+          >
+            M
+          </div>
+          <span style={{ fontSize: '20px', fontWeight: 700, color: '#000000', letterSpacing: '-0.02em' }}>
+            Mini Jira
+          </span>
         </div>
 
-        <h2 className="auth-card__title">Selamat Datang Kembali</h2>
-        <p className="auth-card__subtitle">Masuk ke akun Anda untuk melanjutkan</p>
+        <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '16px', fontWeight: 500 }}>
+          Manajemen Proyek
+        </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="login-email">
-              Alamat Email
+        <p style={{ fontSize: '14px', color: '#6B7280', marginBottom: '28px', textAlign: 'center' }}>
+          Masuk untuk melanjutkan ke area kerja Anda.
+        </p>
+
+        {/* Form */}
+        <form onSubmit={handleSubmit} style={{ width: '100%' }}>
+          <div style={{ marginBottom: '18px' }}>
+            <label
+              htmlFor="email"
+              style={{
+                display: 'block',
+                fontSize: '11px',
+                fontWeight: 700,
+                color: '#111827',
+                letterSpacing: '0.05em',
+                marginBottom: '8px',
+              }}
+            >
+              EMAIL
             </label>
             <input
-              id="login-email"
+              id="email"
               type="email"
-              className="form-input"
-              placeholder="nama@email.com"
+              placeholder="nama@perusahaan.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+              style={{
+                width: '100%',
+                padding: '10px 14px',
+                fontSize: '14px',
+                border: '1px solid #D1D5DB',
+                borderRadius: '2px',
+                outline: 'none',
+                color: '#111827',
+                backgroundColor: '#FFFFFF',
+                transition: 'border-color 0.2s',
+              }}
+              onFocus={(e) => (e.target.style.borderColor = '#000000')}
+              onBlur={(e) => (e.target.style.borderColor = '#D1D5DB')}
             />
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="login-password">
-              Password
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                id="login-password"
-                type={showPassword ? 'text' : 'password'}
-                className="form-input"
-                placeholder="Masukkan password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                style={{ paddingRight: 44 }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
+          <div style={{ marginBottom: '24px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <label
+                htmlFor="password"
                 style={{
-                  position: 'absolute',
-                  right: 12,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: 'var(--color-text-muted)',
-                  display: 'flex',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: '#111827',
+                  letterSpacing: '0.05em',
                 }}
               >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+                KATA SANDI
+              </label>
+              <a
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault();
+                  alert('Fitur reset kata sandi dikirim ke email Anda.');
+                }}
+                style={{
+                  fontSize: '12px',
+                  color: '#374151',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: '3px',
+                  fontWeight: 500,
+                }}
+              >
+                Lupa Sandi?
+              </a>
             </div>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 'var(--space-6)',
-            }}
-          >
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--font-size-sm)', cursor: 'pointer' }}>
-              <input type="checkbox" style={{ accentColor: 'var(--color-primary)' }} />
-              Ingat saya
-            </label>
-            <a
-              href="#"
+            <input
+              id="password"
+              type="password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
               style={{
-                fontSize: 'var(--font-size-sm)',
-                color: 'var(--color-text-secondary)',
-                textDecoration: 'underline',
-                textUnderlineOffset: 2,
+                width: '100%',
+                padding: '10px 14px',
+                fontSize: '14px',
+                border: '1px solid #D1D5DB',
+                borderRadius: '2px',
+                outline: 'none',
+                color: '#111827',
+                backgroundColor: '#FFFFFF',
+                transition: 'border-color 0.2s',
               }}
-            >
-              Lupa password?
-            </a>
+              onFocus={(e) => (e.target.style.borderColor = '#000000')}
+              onBlur={(e) => (e.target.style.borderColor = '#D1D5DB')}
+            />
           </div>
 
           <button
             type="submit"
-            className="btn btn--primary btn--full btn--lg"
             disabled={isLoading}
-            style={{ opacity: isLoading ? 0.7 : 1 }}
+            style={{
+              width: '100%',
+              padding: '12px',
+              backgroundColor: '#000000',
+              color: '#FFFFFF',
+              fontSize: '14px',
+              fontWeight: 600,
+              border: 'none',
+              borderRadius: '2px',
+              cursor: isLoading ? 'not-allowed' : 'pointer',
+              opacity: isLoading ? 0.7 : 1,
+              transition: 'opacity 0.2s',
+            }}
           >
             {isLoading ? 'Memproses...' : 'Masuk'}
           </button>
         </form>
 
-        <div className="auth-card__footer">
-          Belum punya akun?{' '}
-          <Link to="/register">Daftar sekarang</Link>
+        {/* Divider */}
+        <div
+          style={{
+            width: '100%',
+            height: '1px',
+            backgroundColor: '#F3F4F6',
+            borderTop: '1px solid #E5E7EB',
+            margin: '28px 0',
+          }}
+        />
+
+        {/* Footer */}
+        <div style={{ fontSize: '13px', color: '#6B7280', textAlign: 'center' }}>
+          Belum memiliki akun?{' '}
+          <Link
+            to="/register"
+            style={{
+              color: '#000000',
+              fontWeight: 700,
+              textDecoration: 'underline',
+              textUnderlineOffset: '3px',
+            }}
+          >
+            Daftar Akun
+          </Link>
         </div>
       </div>
     </div>
