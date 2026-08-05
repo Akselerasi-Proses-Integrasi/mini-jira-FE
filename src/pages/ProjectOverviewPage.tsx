@@ -88,7 +88,7 @@ export default function ProjectOverviewPage() {
   };
 
   return (
-    <div style={{ padding: '28px 36px', maxWidth: '1600px', margin: '0 auto' }} className="fade-in">
+    <div style={{ padding: '28px clamp(16px, 4vw, 36px)', maxWidth: '1600px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }} className="fade-in">
       {/* Breadcrumbs */}
       <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '16px', fontWeight: 500 }}>
         <Link to="/dashboard" style={{ color: '#6B7280', textDecoration: 'none' }}>
@@ -163,7 +163,7 @@ export default function ProjectOverviewPage() {
         </div>
 
         {/* Action Buttons */}
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
           <button
             onClick={() => navigate(`/project/${project.id}/settings`)}
             style={{
@@ -186,61 +186,65 @@ export default function ProjectOverviewPage() {
             <Settings size={15} />
             Pengaturan
           </button>
-          <button
-            onClick={() => setShowCreateTask(true)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '9px 16px',
-              backgroundColor: '#FFFFFF',
-              color: '#374151',
-              border: '1px solid #D1D5DB',
-              borderRadius: '4px',
-              fontSize: '13px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'all 0.15s',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#000000')}
-            onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#D1D5DB')}
-          >
-            <Plus size={15} />
-            Buat Task
-          </button>
-          <button
-            onClick={() => navigate(`/project/${project.id}/sprints/s1/board`)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '10px 18px',
-              backgroundColor: '#000000',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '4px',
-              fontSize: '13px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
-              transition: 'opacity 0.15s',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.85')}
-            onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
-          >
-            <Rocket size={15} />
-            Mulai Sprint
-          </button>
+          {project.status !== 'closed' && (
+            <>
+              <button
+                onClick={() => setShowCreateTask(true)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '9px 16px',
+                  backgroundColor: '#FFFFFF',
+                  color: '#374151',
+                  border: '1px solid #D1D5DB',
+                  borderRadius: '4px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#000000')}
+                onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#D1D5DB')}
+              >
+                <Plus size={15} />
+                Buat Task
+              </button>
+              <button
+                onClick={() => navigate(`/project/${project.id}/sprints/s1/board`)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '10px 18px',
+                  backgroundColor: '#000000',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '4px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
+                  transition: 'opacity 0.15s',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.85')}
+                onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
+              >
+                <Rocket size={15} />
+                Mulai Sprint
+              </button>
+            </>
+          )}
         </div>
       </div>
 
       {/* Kanban Board Columns Grid */}
       <div
+        className="kanban"
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(5, 1fr)',
+          display: 'flex',
           gap: '16px',
-          alignItems: 'start',
+          alignItems: 'flex-start',
           overflowX: 'auto',
           paddingBottom: '20px',
         }}
@@ -255,7 +259,8 @@ export default function ProjectOverviewPage() {
                 backgroundColor: '#F3F4F6',
                 borderRadius: '6px',
                 padding: '12px',
-                minWidth: '240px',
+                minWidth: '220px',
+                flex: '1 1 0',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '12px',

@@ -23,7 +23,7 @@ export default function AppLayout() {
   return (
     <div className="app-layout">
       <Sidebar />
-      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', minWidth: 0 }}>
         <TopBar activeTab={activeTab} onTabChange={handleTabChange} showTabs={true} />
         <main className="main-content" style={{ flex: 1, overflowY: 'auto', backgroundColor: '#F9FAFB' }}>
           <Outlet context={{ activeTab, setActiveTab }} />

@@ -30,7 +30,7 @@ export default function TopBar({ activeTab = 'workspace', onTabChange, showTabs 
       }}
     >
       {/* Left Section: Tabs & Search */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '36px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '36px', flex: 1, minWidth: 0, overflow: 'hidden' }}>
         {showTabs && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '24px', height: '60px' }}>
             <button
@@ -84,6 +84,9 @@ export default function TopBar({ activeTab = 'workspace', onTabChange, showTabs 
             borderRadius: '4px',
             padding: '6px 12px',
             width: '260px',
+            maxWidth: '260px',
+            minWidth: '100px',
+            flex: '1 1 auto',
             transition: 'border-color 0.2s',
           }}
         >
@@ -106,7 +109,7 @@ export default function TopBar({ activeTab = 'workspace', onTabChange, showTabs 
       </div>
 
       {/* Right Section: Icons & Avatar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexShrink: 0 }}>
         <button
           style={{
             background: 'none',

@@ -57,14 +57,16 @@ export default function DashboardPage() {
   };
 
   return (
-    <div style={{ padding: '36px 40px', maxWidth: '1400px', margin: '0 auto' }} className="fade-in">
+    <div style={{ padding: '36px clamp(16px, 4vw, 40px)', maxWidth: '1400px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }} className="fade-in">
       {/* Page Header */}
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
-          alignItems: 'center',
+          alignItems: 'flex-start',
           marginBottom: '32px',
+          flexWrap: 'wrap',
+          gap: '16px',
         }}
       >
         <div>
@@ -75,7 +77,7 @@ export default function DashboardPage() {
             Tinjauan umum semua proyek Anda yang sedang berjalan.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '12px' }}>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           <button
             onClick={() => setShowJoinModal(true)}
             style={{
@@ -134,7 +136,7 @@ export default function DashboardPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
           gap: '24px',
         }}
       >

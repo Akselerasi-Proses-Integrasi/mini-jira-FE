@@ -17,6 +17,7 @@ export default function Sidebar() {
 
   return (
     <aside
+      className="sidebar"
       style={{
         width: '230px',
         backgroundColor: '#F3F4F6',

@@ -1,9 +1,9 @@
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import { useState } from 'react';
 import { ArrowLeft, MessageSquare, Image, Link2, Send, Calendar, User, Flag, Activity } from 'lucide-react';
 import { tasks } from '../data/mockData';
 import { taskStatusLabels } from '../types';
-import type { TaskStatus } from '../types';
+import type { TaskStatus, Project } from '../types';
 import Avatar from '../components/ui/Avatar';
 
 const statusTransitions: Record<TaskStatus, TaskStatus[]> = {
@@ -31,10 +31,13 @@ const priorityLabels: Record<string, string> = {
 
 export default function TaskDetailPage() {
   const { projectId, taskId } = useParams();
+  const { project } = useOutletContext<{ project: Project }>();
   const navigate = useNavigate();
   const task = tasks.find((t) => t.id === taskId);
   const [commentText, setCommentText] = useState('');
   const [currentStatus, setCurrentStatus] = useState<TaskStatus>(task?.status || 'todo');
+  
+  const isReadOnly = project?.status === 'closed';
 
   if (!task) {
     return (
@@ -102,7 +105,7 @@ export default function TaskDetailPage() {
           </div>
 
           {/* Status Transitions */}
-          {availableTransitions.length > 0 && (
+          {!isReadOnly && availableTransitions.length > 0 && (
             <div className="task-detail__section">
               <h4 className="task-detail__section-title">Ubah Status</h4>
               <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
@@ -174,30 +177,36 @@ export default function TaskDetailPage() {
             )}
 
             {/* Comment Form */}
-            <form onSubmit={handleComment} className="comment-form">
-              <Avatar name="Fazri Rahman" size="sm" />
-              <div className="comment-form__input-wrap">
-                <textarea
-                  placeholder="Tulis komentar..."
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                />
-                <div className="comment-form__actions">
-                  <div className="comment-form__tools">
-                    <button type="button" className="comment-form__tool-btn" title="Unggah gambar">
-                      <Image size={16} />
-                    </button>
-                    <button type="button" className="comment-form__tool-btn" title="Sisipkan link">
-                      <Link2 size={16} />
+            {isReadOnly ? (
+              <div style={{ padding: '16px', textAlign: 'center', color: '#6B7280', fontSize: '13px', backgroundColor: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: '6px', marginTop: '16px' }}>
+                Proyek dalam status Closed. Komentar baru dinonaktifkan (Read-Only).
+              </div>
+            ) : (
+              <form onSubmit={handleComment} className="comment-form">
+                <Avatar name="Fazri Rahman" size="sm" />
+                <div className="comment-form__input-wrap">
+                  <textarea
+                    placeholder="Tulis komentar..."
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                  />
+                  <div className="comment-form__actions">
+                    <div className="comment-form__tools">
+                      <button type="button" className="comment-form__tool-btn" title="Unggah gambar">
+                        <Image size={16} />
+                      </button>
+                      <button type="button" className="comment-form__tool-btn" title="Sisipkan link">
+                        <Link2 size={16} />
+                      </button>
+                    </div>
+                    <button type="submit" className="btn btn--primary btn--sm" disabled={!commentText.trim()}>
+                      <Send size={14} />
+                      Kirim
                     </button>
                   </div>
-                  <button type="submit" className="btn btn--primary btn--sm" disabled={!commentText.trim()}>
-                    <Send size={14} />
-                    Kirim
-                  </button>
                 </div>
-              </div>
-            </form>
+              </form>
+            )}
           </div>
         </div>
 

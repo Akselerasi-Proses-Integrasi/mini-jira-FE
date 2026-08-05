@@ -21,6 +21,7 @@ export default function SprintBoardPage() {
   const { projectId, sprintId } = useParams();
   const { project } = useOutletContext<{ project: Project }>();
   const navigate = useNavigate();
+  const isReadOnly = project.status === 'closed';
 
   const sprintInitial = allSprints.find((s) => s.id === sprintId) || allSprints[0];
   const [sprint, setSprint] = useState<Sprint>(sprintInitial);
@@ -57,6 +58,7 @@ export default function SprintBoardPage() {
 
   const toggleTaskDone = (taskId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isReadOnly) return;
     setTasksList((prev) =>
       prev.map((t) => {
         if (t.id === taskId) {
@@ -103,7 +105,7 @@ export default function SprintBoardPage() {
   };
 
   return (
-    <div style={{ padding: '28px 36px', maxWidth: '1400px', margin: '0 auto' }} className="fade-in">
+    <div style={{ padding: '28px clamp(16px, 4vw, 36px)', maxWidth: '1400px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }} className="fade-in">
       {/* Breadcrumbs */}
       <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '16px', fontWeight: 500 }}>
         <Link to="/dashboard" style={{ color: '#6B7280', textDecoration: 'none' }}>
@@ -153,35 +155,38 @@ export default function SprintBoardPage() {
           </div>
         </div>
 
-        <button
-          onClick={() => setShowEditModal(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '9px 16px',
-            backgroundColor: '#FFFFFF',
-            color: '#374151',
-            border: '1px solid #D1D5DB',
-            borderRadius: '4px',
-            fontSize: '13px',
-            fontWeight: 600,
-            cursor: 'pointer',
-            transition: 'all 0.15s',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#000000')}
-          onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#D1D5DB')}
-        >
-          <Settings size={15} />
-          Edit Sprint
-        </button>
+        {/* Action Buttons */}
+        {!isReadOnly && (
+          <button
+            onClick={() => setShowEditModal(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '9px 16px',
+              backgroundColor: '#FFFFFF',
+              color: '#374151',
+              border: '1px solid #D1D5DB',
+              borderRadius: '4px',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#000000')}
+            onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#D1D5DB')}
+          >
+            <Settings size={15} />
+            Edit Sprint
+          </button>
+        )}
       </div>
 
       {/* Two Column Grid */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '7fr 5fr',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
           gap: '28px',
           alignItems: 'start',
         }}
@@ -202,19 +207,21 @@ export default function SprintBoardPage() {
               <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#000000', margin: 0 }}>
                 Daftar Tugas
               </h3>
-              <button
-                onClick={() => navigate(`/project/${project.id}/overview`)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#2563EB',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                + Tambah Tugas
-              </button>
+              {!isReadOnly && (
+                <button
+                  onClick={() => navigate(`/project/${project.id}/overview`)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#2563EB',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  + Tambah Tugas
+                </button>
+              )}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -243,13 +250,15 @@ export default function SprintBoardPage() {
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
                       <button
                         onClick={(e) => toggleTaskDone(task.id, e)}
+                        disabled={isReadOnly}
                         style={{
                           background: 'none',
                           border: 'none',
                           padding: 0,
-                          cursor: 'pointer',
+                          cursor: isReadOnly ? 'default' : 'pointer',
                           color: isDone ? '#2563EB' : '#9CA3AF',
                           marginTop: '2px',
+                          opacity: isReadOnly ? 0.7 : 1,
                         }}
                       >
                         {isDone ? <CheckSquare size={18} /> : <Square size={18} />}
@@ -517,56 +526,62 @@ export default function SprintBoardPage() {
           </div>
 
           {/* New Comment Form */}
-          <form onSubmit={handleSendComment} style={{ marginTop: 'auto' }}>
-            <div
-              style={{
-                border: '1px solid #D1D5DB',
-                borderRadius: '6px',
-                padding: '8px 12px',
-                backgroundColor: '#FFFFFF',
-                transition: 'border-color 0.2s',
-              }}
-            >
-              <textarea
-                placeholder="Tulis pesan untuk tim..."
-                value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                rows={3}
-                style={{
-                  width: '100%',
-                  border: 'none',
-                  outline: 'none',
-                  fontSize: '13px',
-                  resize: 'none',
-                  fontFamily: 'inherit',
-                  color: '#111827',
-                }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
-                <button
-                  type="submit"
-                  disabled={!newComment.trim()}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '6px 14px',
-                    backgroundColor: '#000000',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '4px',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: newComment.trim() ? 'pointer' : 'not-allowed',
-                    opacity: newComment.trim() ? 1 : 0.5,
-                    transition: 'all 0.15s',
-                  }}
-                >
-                  Kirim &rarr;
-                </button>
-              </div>
+          {isReadOnly ? (
+            <div style={{ marginTop: 'auto', padding: '16px', textAlign: 'center', color: '#6B7280', fontSize: '13px', backgroundColor: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: '6px' }}>
+              Proyek dalam status Closed. Form diskusi telah dinonaktifkan (Read-Only).
             </div>
-          </form>
+          ) : (
+            <form onSubmit={handleSendComment} style={{ marginTop: 'auto' }}>
+              <div
+                style={{
+                  border: '1px solid #D1D5DB',
+                  borderRadius: '6px',
+                  padding: '8px 12px',
+                  backgroundColor: '#FFFFFF',
+                  transition: 'border-color 0.2s',
+                }}
+              >
+                <textarea
+                  placeholder="Tulis pesan untuk tim..."
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  rows={3}
+                  style={{
+                    width: '100%',
+                    border: 'none',
+                    outline: 'none',
+                    fontSize: '13px',
+                    resize: 'none',
+                    fontFamily: 'inherit',
+                    color: '#111827',
+                  }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
+                  <button
+                    type="submit"
+                    disabled={!newComment.trim()}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 14px',
+                      backgroundColor: '#000000',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '4px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: newComment.trim() ? 'pointer' : 'not-allowed',
+                      opacity: newComment.trim() ? 1 : 0.5,
+                      transition: 'all 0.15s',
+                    }}
+                  >
+                    Kirim &rarr;
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
         </div>
       </div>
 

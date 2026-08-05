@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useOutletContext, Link } from 'react-router-dom';
 import { Plus, Trash2, UserPlus } from 'lucide-react';
 import type { Project, ProjectMember, UserRole } from '../types';
+import { tasks as allTasks } from '../data/mockData';
 
 export default function ProjectSettingsPage() {
   const { project } = useOutletContext<{ project: Project }>();
@@ -10,6 +11,8 @@ export default function ProjectSettingsPage() {
   const [approvalMode, setApprovalMode] = useState<'default' | 'restricted'>(project.approvalMode);
   const [members, setMembers] = useState<ProjectMember[]>(project.members);
   const [inviteEmail, setInviteEmail] = useState('');
+
+  const isReadOnly = status === 'closed';
 
   const handleSave = () => {
     alert('Pengaturan proyek dan manajemen tim berhasil disimpan!');
@@ -48,6 +51,7 @@ export default function ProjectSettingsPage() {
   };
 
   const handleRoleChange = (userId: string, newRole: UserRole) => {
+    if (isReadOnly) return;
     setMembers(
       members.map((m) => {
         if (m.user.id === userId) {
@@ -58,8 +62,26 @@ export default function ProjectSettingsPage() {
     );
   };
 
+  const handleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newStatus = e.target.value as 'active' | 'closed';
+    if (newStatus === 'closed') {
+      const projectTasks = allTasks.filter(t => t.projectId === project.id);
+      const hasUnfinishedTasks = projectTasks.some(t => t.status !== 'done');
+      
+      if (hasUnfinishedTasks) {
+        const confirmClose = window.confirm(
+          'Terdapat task yang belum selesai (Done). Apakah Anda yakin ingin menutup proyek ini? Seluruh task, sprint, dan komentar akan diubah menjadi Read-Only.'
+        );
+        if (!confirmClose) {
+          return;
+        }
+      }
+    }
+    setStatus(newStatus);
+  };
+
   return (
-    <div style={{ padding: '28px 36px', maxWidth: '1400px', margin: '0 auto' }} className="fade-in">
+    <div style={{ padding: '28px clamp(16px, 4vw, 36px)', maxWidth: '1400px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }} className="fade-in">
       {/* Breadcrumbs */}
       <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '16px', fontWeight: 500 }}>
         <Link to="/dashboard" style={{ color: '#6B7280', textDecoration: 'none' }}>
@@ -118,7 +140,7 @@ export default function ProjectSettingsPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
           gap: '28px',
           alignItems: 'start',
         }}
@@ -153,7 +175,7 @@ export default function ProjectSettingsPage() {
             </label>
             <select
               value={status}
-              onChange={(e) => setStatus(e.target.value as 'active' | 'closed')}
+              onChange={handleStatusChange}
               style={{
                 width: '100%',
                 padding: '10px 14px',
@@ -196,16 +218,17 @@ export default function ProjectSettingsPage() {
                 </div>
               </div>
               <div
-                onClick={() => setHasTeamLeader(!hasTeamLeader)}
+                onClick={() => !isReadOnly && setHasTeamLeader(!hasTeamLeader)}
                 style={{
                   width: '44px',
                   height: '24px',
-                  backgroundColor: hasTeamLeader ? '#3B82F6' : '#E5E7EB',
+                  backgroundColor: hasTeamLeader ? (isReadOnly ? '#9CA3AF' : '#3B82F6') : '#E5E7EB',
                   borderRadius: '12px',
                   position: 'relative',
-                  cursor: 'pointer',
+                  cursor: isReadOnly ? 'not-allowed' : 'pointer',
                   transition: 'background-color 0.2s',
                   flexShrink: 0,
+                  opacity: isReadOnly ? 0.7 : 1,
                 }}
               >
                 <div
@@ -242,6 +265,7 @@ export default function ProjectSettingsPage() {
             <select
               value={approvalMode}
               onChange={(e) => setApprovalMode(e.target.value as 'default' | 'restricted')}
+              disabled={isReadOnly}
               style={{
                 width: '100%',
                 padding: '10px 14px',
@@ -249,9 +273,9 @@ export default function ProjectSettingsPage() {
                 border: '1px solid #D1D5DB',
                 borderRadius: '4px',
                 outline: 'none',
-                color: '#111827',
-                backgroundColor: '#FFFFFF',
-                cursor: 'pointer',
+                color: isReadOnly ? '#9CA3AF' : '#111827',
+                backgroundColor: isReadOnly ? '#F9FAFB' : '#FFFFFF',
+                cursor: isReadOnly ? 'not-allowed' : 'pointer',
               }}
             >
               <option value="restricted">Restricted &mdash; Hanya Owner dan Team Leader yang dapat menyetujui task.</option>
@@ -296,61 +320,66 @@ export default function ProjectSettingsPage() {
             </span>
           </div>
 
-          {/* UNDANG ANGGOTA BARU */}
-          <form onSubmit={handleInvite} style={{ marginBottom: '28px', paddingBottom: '24px', borderBottom: '1px solid #F3F4F6' }}>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '11px',
-                fontWeight: 700,
-                color: '#111827',
-                letterSpacing: '0.05em',
-                marginBottom: '8px',
-              }}
-            >
-              UNDANG ANGGOTA BARU
-            </label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                type="email"
-                placeholder="nama@perusahaan.com..."
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                required
+          {isReadOnly ? (
+            <div style={{ padding: '16px', marginBottom: '28px', backgroundColor: '#FEF2F2', color: '#991B1B', borderRadius: '6px', fontSize: '13px' }}>
+              Proyek dalam status Closed. Pengaturan tim (undang/ubah role/hapus anggota) tidak dapat dilakukan.
+            </div>
+          ) : (
+            <form onSubmit={handleInvite} style={{ marginBottom: '28px', paddingBottom: '24px', borderBottom: '1px solid #F3F4F6' }}>
+              <label
                 style={{
-                  flex: 1,
-                  padding: '10px 14px',
-                  fontSize: '13px',
-                  border: '1px solid #D1D5DB',
-                  borderRadius: '4px',
-                  outline: 'none',
+                  display: 'block',
+                  fontSize: '11px',
+                  fontWeight: 700,
                   color: '#111827',
-                }}
-                onFocus={(e) => (e.target.style.borderColor = '#000000')}
-                onBlur={(e) => (e.target.style.borderColor = '#D1D5DB')}
-              />
-              <button
-                type="submit"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '10px 16px',
-                  backgroundColor: '#000000',
-                  color: '#FFFFFF',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  border: 'none',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  flexShrink: 0,
+                  letterSpacing: '0.05em',
+                  marginBottom: '8px',
                 }}
               >
-                <Plus size={16} />
-                Undang
-              </button>
-            </div>
-          </form>
+                UNDANG ANGGOTA BARU
+              </label>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="email"
+                  placeholder="nama@perusahaan.com..."
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  required
+                  style={{
+                    flex: 1,
+                    padding: '10px 14px',
+                    fontSize: '13px',
+                    border: '1px solid #D1D5DB',
+                    borderRadius: '4px',
+                    outline: 'none',
+                    color: '#111827',
+                  }}
+                  onFocus={(e) => (e.target.style.borderColor = '#000000')}
+                  onBlur={(e) => (e.target.style.borderColor = '#D1D5DB')}
+                />
+                <button
+                  type="submit"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '10px 16px',
+                    backgroundColor: '#000000',
+                    color: '#FFFFFF',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    border: 'none',
+                    borderRadius: '4px',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Plus size={16} />
+                  Undang
+                </button>
+              </div>
+            </form>
+          )}
 
           {/* DAFTAR ANGGOTA */}
           <div>
@@ -446,7 +475,7 @@ export default function ProjectSettingsPage() {
                         </span>
                       )}
 
-                      {!isOwner && !isLeader && (
+                      {!isOwner && !isLeader && !isReadOnly && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <select
                             value={member.role}
@@ -484,6 +513,12 @@ export default function ProjectSettingsPage() {
                             <Trash2 size={16} />
                           </button>
                         </div>
+                      )}
+                      
+                      {!isOwner && !isLeader && isReadOnly && (
+                        <span style={{ fontSize: '12px', color: '#6B7280', fontWeight: 500 }}>
+                          MEMBER
+                        </span>
                       )}
                     </div>
                   </div>

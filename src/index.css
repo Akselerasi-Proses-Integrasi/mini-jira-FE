@@ -162,17 +162,7 @@ input, textarea, select {
    LAYOUT: Sidebar
    ========================================== */
 .sidebar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: var(--sidebar-width);
-  height: 100vh;
-  background: var(--sidebar-bg);
-  border-right: 1px solid var(--sidebar-border);
-  display: flex;
-  flex-direction: column;
-  z-index: 100;
-  transition: transform var(--transition-slow);
+  transition: transform var(--transition-slow), width var(--transition-slow);
 }
 
 .sidebar__logo {
@@ -1794,43 +1784,103 @@ textarea.form-input {
 /* ==========================================
    RESPONSIVE
    ========================================== */
+
+/* --- Tablet (≤ 1024px) --- */
 @media (max-width: 1024px) {
   .task-detail {
     grid-template-columns: 1fr;
   }
-  
+
   .kanban {
     padding-right: var(--space-4);
   }
+
+  .projects-grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
 }
 
+/* --- Mobile (≤ 768px) --- */
 @media (max-width: 768px) {
   .sidebar {
-    transform: translateX(-100%);
+    width: 0 !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    overflow: hidden;
+    border: none !important;
   }
-  
+
   .main-content {
     margin-left: 0;
+    padding: var(--space-4);
   }
-  
+
   .topbar {
     left: 0;
+    padding: 0 var(--space-4);
   }
-  
+
+  .topbar__search {
+    width: 160px;
+  }
+
   .projects-grid {
     grid-template-columns: 1fr;
   }
-  
+
   .page-header {
     flex-direction: column;
     gap: var(--space-4);
   }
-  
+
   .page-header__actions {
     width: 100%;
+    flex-wrap: wrap;
   }
-  
+
   .page-header__actions .btn {
     flex: 1;
+    min-width: 0;
+  }
+
+  .kanban {
+    flex-direction: column;
+  }
+
+  .kanban__column {
+    min-width: 100%;
+    max-width: 100%;
+  }
+
+  .sprint-card__stats {
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+
+  .sprint-card__header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .member-row {
+    flex-wrap: wrap;
+  }
+
+  .settings-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .modal {
+    margin: var(--space-4);
+    max-width: calc(100% - var(--space-8));
+  }
+
+  .code-input__char {
+    width: 40px;
+    height: 48px;
+    font-size: var(--font-size-lg);
   }
 }
