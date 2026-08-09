@@ -8,8 +8,8 @@ import ProjectLayout from './pages/ProjectLayout';
 import ProjectOverviewPage from './pages/ProjectOverviewPage';
 import ProjectSettingsPage from './pages/ProjectSettingsPage';
 import MemberManagementPage from './pages/MemberManagementPage';
-
 import SprintBoardPage from './pages/SprintBoardPage';
+import TaskDetailPage from './pages/TaskDetailPage';
 
 import ProfilePage from './pages/ProfilePage';
 import HelpPage from './pages/HelpPage';
@@ -73,6 +73,7 @@ export default function App() {
               <Route path="overview" element={<ProjectOverviewPage />} />
 
               <Route path="sprints/:sprintId/board" element={<SprintBoardPage />} />
+              <Route path="task/:taskId" element={<TaskDetailPage />} />
               <Route path="members" element={<MemberManagementPage />} />
               <Route path="settings" element={<ProjectSettingsPage />} />
 

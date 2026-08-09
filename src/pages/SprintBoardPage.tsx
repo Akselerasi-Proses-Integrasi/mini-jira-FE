@@ -1,10 +1,8 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useParams, useNavigate, useOutletContext, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Calendar,
-  CheckSquare,
-  Square,
   Link as LinkIcon,
   FileText,
   File,
@@ -12,15 +10,42 @@ import {
   Send,
   Settings,
   Plus,
+  GripVertical,
+  Archive,
+  AlertTriangle,
 } from 'lucide-react';
-import type { Project, Sprint, Task, Comment } from '../types';
+import type { Project, Task, TaskStatus, Comment } from '../types';
+import {
+  taskStatusLabels,
+  taskStatusColors,
+  isTransitionAllowed,
+  getTransitionLabel,
+  getTransitionBlockedReason,
+} from '../types';
 import { useAppContext } from '../context/AppContext';
 import Modal from '../components/ui/Modal';
+import { hasPermission } from '../utils/rbac';
+
+// ─── Column definitions ──────────────────────────────────────────────────────
+type KanbanColumn = {
+  id: TaskStatus;
+  label: string;
+  dot: string;
+  description: string;
+};
+
+const TASK_COLUMNS: KanbanColumn[] = [
+  { id: 'todo',             label: 'TO DO',            dot: '#6b7280', description: 'Task belum dimulai.' },
+  { id: 'in_progress',      label: 'IN PROGRESS',      dot: '#3b82f6', description: 'Sedang dikerjakan.' },
+  { id: 'blocked',          label: 'BLOCKED',          dot: '#ef4444', description: 'Terhambat / menunggu dependensi.' },
+  { id: 'waiting_approval', label: 'WAITING APPROVAL', dot: '#f59e0b', description: 'Selesai, menunggu persetujuan.' },
+  { id: 'done',             label: 'DONE',             dot: '#22c55e', description: 'Telah disetujui & selesai.' },
+];
 
 const PRIORITY_LABEL: Record<string, string> = {
-  low: 'Prioritas Rendah',
-  medium: 'Prioritas Sedang',
-  high: 'Prioritas Tinggi',
+  low: 'Rendah',
+  medium: 'Sedang',
+  high: 'Tinggi',
   critical: 'Kritis',
 };
 
@@ -31,9 +56,24 @@ const PRIORITY_STYLE: Record<string, React.CSSProperties> = {
   critical: { backgroundColor: '#EDE9FE', color: '#5B21B6' },
 };
 
+const CATEGORY_STYLE: Record<string, React.CSSProperties> = {
+  DESIGN:   { backgroundColor: '#FCE7F3', color: '#9D174D' },
+  FRONTEND: { backgroundColor: '#DBEAFE', color: '#1E40AF' },
+  BACKEND:  { backgroundColor: '#D1FAE5', color: '#065F46' },
+  OPS:      { backgroundColor: '#E5E7EB', color: '#374151' },
+};
+
+// ─── Toast type ──────────────────────────────────────────────────────────────
+type ToastData = {
+  message: string;
+  type: 'success' | 'error';
+  key: number;
+};
+
+// ─── Component ───────────────────────────────────────────────────────────────
 export default function SprintBoardPage() {
   const { projectId, sprintId } = useParams();
-  const { project } = useOutletContext<{ project: Project }>();
+  const { project, currentUserRole } = useOutletContext<{ project: Project, currentUserRole: import('../types').UserRole }>();
   const navigate = useNavigate();
 
   const { sprints: allSprints, tasks: allTasks, setTasks, currentUser } = useAppContext();
@@ -41,7 +81,21 @@ export default function SprintBoardPage() {
   const sprint = allSprints.find((s) => s.id === sprintId) ?? allSprints[0];
   const sprintTasks = allTasks.filter((t) => t.sprintId === sprint?.id);
 
-  // ── Discussion state ─────────────────────────────────────────────────────
+  // ── Drag state ────────────────────────────────────────────────────────────
+  const dragTaskId = useRef<string | null>(null);
+  const dragFromStatus = useRef<TaskStatus | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+
+  // ── Toast state ───────────────────────────────────────────────────────────
+  const [toast, setToast] = useState<ToastData | null>(null);
+
+  const showToast = (message: string, type: 'success' | 'error') => {
+    setToast({ message, type, key: Date.now() });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  // ── Discussion state ──────────────────────────────────────────────────────
   const [comments, setComments] = useState<Comment[]>([
     {
       id: 'dc1',
@@ -62,7 +116,7 @@ export default function SprintBoardPage() {
   ]);
   const [newComment, setNewComment] = useState('');
 
-  // ── Edit sprint modal ────────────────────────────────────────────────────
+  // ── Edit sprint modal ─────────────────────────────────────────────────────
   const [showEdit, setShowEdit] = useState(false);
   const [editForm, setEditForm] = useState({
     name: sprint?.name ?? '',
@@ -70,13 +124,14 @@ export default function SprintBoardPage() {
     endDate: sprint?.endDate ?? '',
   });
 
-  // ── Add task modal ───────────────────────────────────────────────────────
+  // ── Add task modal ────────────────────────────────────────────────────────
   const [showAddTask, setShowAddTask] = useState(false);
   const [newTask, setNewTask] = useState({
     title: '',
     priority: 'medium' as Task['priority'],
     category: 'DESIGN' as NonNullable<Task['category']>,
     description: '',
+    assigneeId: '',
   });
 
   if (!sprint) {
@@ -88,24 +143,104 @@ export default function SprintBoardPage() {
   }
 
   const isClosed = project.status === 'closed';
+  const canEditSprint = hasPermission(currentUserRole, 'EDIT_SPRINT');
+  const canCreateTask = hasPermission(currentUserRole, 'CREATE_TASK');
 
-  // ── Helpers ──────────────────────────────────────────────────────────────
+  // ── Helpers ───────────────────────────────────────────────────────────────
   const formatDate = (d: string) => {
     try {
       return new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
     } catch { return d; }
   };
 
-  const toggleTaskDone = (taskId: string) => {
+  // ── Drag & Drop handlers ──────────────────────────────────────────────────
+  const onDragStart = (e: React.DragEvent, task: Task) => {
     if (isClosed) return;
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id !== taskId) return t;
-        return { ...t, status: t.status === 'done' ? 'todo' : 'done' };
-      })
-    );
+    dragTaskId.current = task.id;
+    dragFromStatus.current = task.status;
+    setDraggingId(task.id);
+    e.dataTransfer.effectAllowed = 'move';
+    // Set a minimal drag image text
+    e.dataTransfer.setData('text/plain', task.id);
   };
 
+  const onDragOver = (e: React.DragEvent, colId: TaskStatus) => {
+    e.preventDefault();
+    if (!dragFromStatus.current) return;
+    const allowed = isTransitionAllowed(dragFromStatus.current, colId);
+    const isSame = dragFromStatus.current === colId;
+    e.dataTransfer.dropEffect = allowed || isSame ? 'move' : 'none';
+    setDragOverCol(colId);
+  };
+
+  const onDragLeave = () => {
+    setDragOverCol(null);
+  };
+
+  const onDrop = (e: React.DragEvent, targetStatus: TaskStatus) => {
+    e.preventDefault();
+    const taskId = dragTaskId.current;
+    const fromStatus = dragFromStatus.current;
+
+    // Reset drag state
+    dragTaskId.current = null;
+    dragFromStatus.current = null;
+    setDragOverCol(null);
+    setDraggingId(null);
+
+    if (!taskId || !fromStatus || isClosed) return;
+    if (fromStatus === targetStatus) return; // Same column, nothing to do
+
+    // ── Transition validation (Action Item 2) ──
+    if (!isTransitionAllowed(fromStatus, targetStatus)) {
+      const reason = getTransitionBlockedReason(fromStatus, targetStatus);
+      showToast(`⛔ Transisi ditolak! ${reason}`, 'error');
+      return;
+    }
+
+    // ── RBAC & Approval Mode validation (Action Item 4) ──
+    if (targetStatus === 'done' && fromStatus === 'waiting_approval') {
+      if (!hasPermission(currentUserRole, 'APPROVE_TASK', project.approvalMode)) {
+        showToast('⛔ Akses ditolak! Hanya Owner atau Team Leader yang dapat menyetujui task.', 'error');
+        return;
+      }
+    }
+    if (targetStatus === 'in_progress' && fromStatus === 'done') {
+      if (!hasPermission(currentUserRole, 'REOPEN_TASK')) {
+        showToast('⛔ Akses ditolak! Hanya Owner atau Team Leader yang dapat me-reopen task.', 'error');
+        return;
+      }
+    }
+
+    // Valid transition → update task status
+    const label = getTransitionLabel(fromStatus, targetStatus);
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, status: targetStatus, updatedAt: new Date().toISOString().split('T')[0] }
+          : t
+      )
+    );
+    showToast(`✓ ${label}`, 'success');
+  };
+
+  const onDragEnd = () => {
+    dragTaskId.current = null;
+    dragFromStatus.current = null;
+    setDragOverCol(null);
+    setDraggingId(null);
+  };
+
+  // ── Get column class for drag feedback ────────────────────────────────────
+  const getColumnDragClass = (colId: TaskStatus): string => {
+    if (!dragOverCol || dragOverCol !== colId || !dragFromStatus.current) return '';
+    if (dragFromStatus.current === colId) return 'task-kanban__column--drag-same';
+    return isTransitionAllowed(dragFromStatus.current, colId)
+      ? 'task-kanban__column--drag-valid'
+      : 'task-kanban__column--drag-invalid';
+  };
+
+  // ── Comment handler ───────────────────────────────────────────────────────
   const handleSendComment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newComment.trim()) return;
@@ -125,6 +260,7 @@ export default function SprintBoardPage() {
     setNewComment('');
   };
 
+  // ── Add task handler ──────────────────────────────────────────────────────
   const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTask.title.trim() || isClosed) return;
@@ -140,15 +276,15 @@ export default function SprintBoardPage() {
       priority: newTask.priority,
       category: newTask.category,
       creatorTeam: 'UI/UX Design',
-      assignee: project.members[0]?.user,
-      reporter: project.members[0]?.user,
+      assignee: newTask.assigneeId ? project.members.find(m => m.user.id === newTask.assigneeId)?.user : undefined,
+      reporter: currentUser,
       comments: [],
       createdAt: new Date().toISOString().split('T')[0],
       updatedAt: new Date().toISOString().split('T')[0],
     };
     setTasks((prev) => [...prev, created]);
     setShowAddTask(false);
-    setNewTask({ title: '', priority: 'medium', category: 'DESIGN', description: '' });
+    setNewTask({ title: '', priority: 'medium', category: 'DESIGN', description: '', assigneeId: '' });
   };
 
   const sprintStatusLabel: Record<string, string> = {
@@ -157,8 +293,13 @@ export default function SprintBoardPage() {
     completed: 'SELESAI',
   };
 
+  // ── Compute stats ─────────────────────────────────────────────────────────
+  const doneCount = sprintTasks.filter((t) => t.status === 'done').length;
+  const totalCount = sprintTasks.length;
+  const progressPct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
   return (
-    <div className="page-container fade-in" style={{ maxWidth: 1200 }}>
+    <div className="page-container fade-in" style={{ maxWidth: 1400 }}>
       {/* Breadcrumb */}
       <nav className="breadcrumb">
         <Link to="/dashboard">Dasbor</Link>
@@ -169,10 +310,10 @@ export default function SprintBoardPage() {
       </nav>
 
       {/* Sprint header */}
-      <div className="page-header" style={{ marginBottom: 28 }}>
+      <div className="page-header" style={{ marginBottom: 20 }}>
         <div className="page-header__info">
           <button
-            onClick={() => navigate(`/project/${projectId}/sprints`)}
+            onClick={() => navigate(`/project/${project.id}/overview`)}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 4,
               background: 'none', border: '1px solid #E5E7EB',
@@ -198,218 +339,272 @@ export default function SprintBoardPage() {
           <p style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0, color: 'var(--color-text-muted)', fontSize: 'var(--font-size-sm)' }}>
             <Calendar size={14} />
             {formatDate(sprint.startDate)} — {formatDate(sprint.endDate)}
+            <span style={{ margin: '0 8px', color: '#d1d5db' }}>|</span>
+            <span style={{ fontWeight: 600, color: '#374151' }}>
+              {doneCount}/{totalCount} task selesai ({progressPct}%)
+            </span>
           </p>
         </div>
         <div className="page-header__actions">
           {!isClosed && (
-            <button className="btn btn--primary" style={{ background: '#111', color: '#fff', display: 'flex', alignItems: 'center', gap: 6 }}
-              onClick={() => setShowEdit(true)}>
-              <Settings size={14} /> Edit Sprint
-            </button>
+            <>
+              {canCreateTask && (
+                <button className="btn btn--primary" onClick={() => setShowAddTask(true)}>
+                  <Plus size={14} /> Tambah Task
+                </button>
+              )}
+              {canEditSprint && (
+                <button
+                  className="btn btn--primary"
+                  style={{ background: '#111', color: '#fff', display: 'flex', alignItems: 'center', gap: 6 }}
+                  onClick={() => setShowEdit(true)}
+                >
+                  <Settings size={14} /> Edit Sprint
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
 
-      {/* Two-column layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 28, alignItems: 'start' }}>
+      {/* Closed banner */}
+      {isClosed && (
+        <div className="readonly-banner">
+          <Archive size={18} />
+          <div>
+            <strong>Project Closed — Read Only</strong>
+            <span>Task tidak dapat dipindahkan. Buka kembali proyek dari Settings.</span>
+          </div>
+        </div>
+      )}
 
-        {/* ── LEFT: Daftar Tugas + Catatan + Lampiran ────────────────────── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {/* Drag hint */}
+      {!isClosed && sprintTasks.length > 0 && (
+        <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)', marginBottom: 'var(--space-3)', display: 'flex', alignItems: 'center', gap: 4 }}>
+          <GripVertical size={12} style={{ display: 'inline', verticalAlign: -2 }} />
+          Seret task antar kolom untuk mengubah status · Transisi yang tidak valid akan ditolak otomatis
+        </p>
+      )}
 
-          {/* Daftar Tugas */}
-          <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: 8, padding: 24 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Daftar Tugas</h3>
-              {!isClosed && (
-                <button
-                  onClick={() => setShowAddTask(true)}
-                  style={{ background: 'none', border: 'none', color: '#2563EB', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
-                >
-                  <Plus size={14} /> Tambah Tugas
-                </button>
-              )}
-            </div>
+      {/* ── 5-Column Task Kanban Board ─────────────────────────────────────── */}
+      <div className="task-kanban">
+        {TASK_COLUMNS.map((col) => {
+          const colTasks = sprintTasks.filter((t) => t.status === col.id);
+          const dragClass = getColumnDragClass(col.id);
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {sprintTasks.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '24px 0', color: '#9CA3AF', fontSize: 13 }}>
-                  Belum ada task di sprint ini.
-                  {!isClosed && ' Klik "+ Tambah Tugas" untuk memulai.'}
+          return (
+            <div
+              key={col.id}
+              className={`task-kanban__column ${dragClass}`}
+              onDragOver={(e) => onDragOver(e, col.id)}
+              onDragLeave={onDragLeave}
+              onDrop={(e) => onDrop(e, col.id)}
+            >
+              {/* Column header */}
+              <div className="task-kanban__column-header">
+                <div className="task-kanban__column-title">
+                  <span
+                    className="task-kanban__column-dot"
+                    style={{ backgroundColor: col.dot }}
+                  />
+                  {col.label}
                 </div>
-              ) : (
-                sprintTasks.map((task) => {
-                  const isDone = task.status === 'done';
-                  return (
-                    <div
-                      key={task.id}
-                      style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                        padding: '14px 16px',
-                        background: isDone ? '#F9FAFB' : '#fff',
-                        border: '1px solid #E5E7EB', borderRadius: 6,
-                        transition: 'border-color 0.15s',
-                        cursor: 'pointer',
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#111827')}
-                      onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E5E7EB')}
-                    >
-                      {/* Left: checkbox + title */}
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                        <button
-                          onClick={() => toggleTaskDone(task.id)}
-                          style={{ background: 'none', border: 'none', padding: 0, cursor: isClosed ? 'default' : 'pointer', color: isDone ? '#2563EB' : '#9CA3AF', marginTop: 1 }}
-                        >
-                          {isDone ? <CheckSquare size={18} /> : <Square size={18} />}
-                        </button>
-                        <div onClick={() => navigate(`/project/${project.id}/task/${task.id}`)}>
-                          <div style={{ fontSize: 14, fontWeight: 700, color: isDone ? '#6B7280' : '#111827', textDecoration: isDone ? 'line-through' : 'none', marginBottom: 2 }}>
-                            {task.title}
-                          </div>
-                          <div style={{ fontSize: 12, color: '#9CA3AF' }}>
-                            {task.code} · {task.creatorTeam || 'Product Team'}
-                          </div>
-                        </div>
-                      </div>
+                <span className="task-kanban__column-count">{colTasks.length}</span>
+              </div>
 
-                      {/* Right: priority + assignee */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-                        <span style={{
-                          fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 4,
-                          ...PRIORITY_STYLE[task.priority],
-                        }}>
-                          {PRIORITY_LABEL[task.priority]}
-                        </span>
-                        {task.assignee && (
-                          <div title={task.assignee.name} style={{
-                            width: 26, height: 26, borderRadius: '50%',
-                            background: '#111', color: '#fff',
-                            fontSize: 11, fontWeight: 700,
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+              {/* Column body */}
+              <div className="task-kanban__column-body">
+                {colTasks.length === 0 ? (
+                  <div className="task-kanban__empty">{col.description}</div>
+                ) : (
+                  colTasks.map((task) => {
+                    const isDragging = draggingId === task.id;
+                    const lockedClass = isClosed ? 'task-kanban__card--locked' : '';
+                    const draggingClass = isDragging ? 'task-kanban__card--dragging' : '';
+
+                    return (
+                      <div
+                        key={task.id}
+                        className={`task-kanban__card ${lockedClass} ${draggingClass}`}
+                        draggable={!isClosed}
+                        onDragStart={(e) => onDragStart(e, task)}
+                        onDragEnd={onDragEnd}
+                        onClick={() => {
+                          if (!isDragging) {
+                            navigate(`/project/${project.id}/task/${task.id}`);
+                          }
+                        }}
+                        style={{ borderLeft: `3px solid ${col.dot}`, cursor: 'pointer' }}
+                      >
+                        {/* Drag handle + code */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+                          {!isClosed && (
+                            <GripVertical
+                              size={12}
+                              style={{ color: '#d1d5db', flexShrink: 0, cursor: 'grab' }}
+                            />
+                          )}
+                          <span className="task-kanban__card-code">{task.code}</span>
+                        </div>
+
+                        {/* Title */}
+                        <div className="task-kanban__card-title">{task.title}</div>
+
+                        {/* Blocked reason */}
+                        {task.status === 'blocked' && task.haltedReason && (
+                          <div style={{
+                            display: 'flex', alignItems: 'flex-start', gap: 5,
+                            padding: '6px 8px', borderRadius: 4,
+                            background: '#FEF2F2', border: '1px solid #FECACA',
+                            fontSize: 11, color: '#991B1B', marginBottom: 8,
+                            lineHeight: 1.35,
                           }}>
-                            {task.assignee.avatar}
+                            <AlertTriangle size={11} style={{ marginTop: 1, flexShrink: 0 }} />
+                            {task.haltedReason}
                           </div>
                         )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
 
-          {/* Catatan Sprint + Lampiran */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            {/* Catatan Sprint */}
-            <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: 8, padding: 20 }}>
-              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-                ≡ Catatan Sprint
-              </h3>
-              {sprint.notesUrl ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 6 }}>
-                  <LinkIcon size={15} color="#6B7280" style={{ flexShrink: 0 }} />
-                  <a href={sprint.notesUrl} target="_blank" rel="noreferrer"
-                    style={{ fontSize: 12, color: '#2563EB', wordBreak: 'break-all', textDecoration: 'underline' }}>
-                    {sprint.notesUrl}
-                  </a>
-                </div>
-              ) : (
-                <div style={{ padding: '10px 12px', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 6 }}>
-                  <a href="https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira"
-                    target="_blank" rel="noreferrer"
-                    style={{ fontSize: 12, color: '#2563EB', wordBreak: 'break-all', textDecoration: 'underline' }}>
-                    https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira?node-id=1-436&t=6tVNlqqW2mJ1RdnY-0
-                  </a>
-                </div>
-              )}
-            </div>
-
-            {/* Lampiran */}
-            <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: 8, padding: 20 }}>
-              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-                📎 Lampiran ({sprint.attachments?.length ?? 2})
-              </h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {(sprint.attachments?.length ? sprint.attachments : [
-                  { id: 'a1', name: 'Mockup-v1.pdf',      size: '2.4 MB', type: 'pdf' as const },
-                  { id: 'a2', name: 'Specs-Backend.docx', size: '1.1 MB', type: 'doc' as const },
-                ]).map((att) => (
-                  <div key={att.id} style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    padding: '10px 12px', background: '#fff', border: '1px solid #E5E7EB', borderRadius: 6,
-                    transition: 'border-color 0.15s',
-                  }}
-                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#111')}
-                    onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E5E7EB')}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      {att.type === 'pdf'
-                        ? <FileText size={18} color="#EF4444" />
-                        : <File     size={18} color="#2563EB" />
-                      }
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 700 }}>{att.name}</div>
-                        <div style={{ fontSize: 11, color: '#9CA3AF' }}>{att.size}</div>
+                        {/* Footer: badges + assignee */}
+                        <div className="task-kanban__card-footer">
+                          <div className="task-kanban__card-badges">
+                            <span
+                              className="task-kanban__badge"
+                              style={PRIORITY_STYLE[task.priority]}
+                            >
+                              {PRIORITY_LABEL[task.priority]}
+                            </span>
+                            {task.category && (
+                              <span
+                                className="task-kanban__badge"
+                                style={CATEGORY_STYLE[task.category] ?? {}}
+                              >
+                                {task.category}
+                              </span>
+                            )}
+                          </div>
+                          {task.assignee && (
+                            <div
+                              className="task-kanban__card-assignee"
+                              title={task.assignee.name}
+                            >
+                              {task.assignee.avatar}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    <button onClick={() => alert(`Mengunduh: ${att.name}`)}
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', padding: 4 }}>
-                      <Download size={15} />
-                    </button>
-                  </div>
-                ))}
+                    );
+                  })
+                )}
               </div>
             </div>
+          );
+        })}
+      </div>
+
+      {/* ── Bottom Panels: Catatan, Lampiran, Diskusi ───────────────────────── */}
+      <div className="task-kanban__bottom-panels">
+        {/* Catatan Sprint */}
+        <div className="task-kanban__panel">
+          <h3 className="task-kanban__panel-title">
+            ≡ Catatan Sprint
+          </h3>
+          {sprint.notesUrl ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 6 }}>
+              <LinkIcon size={15} color="#6B7280" style={{ flexShrink: 0 }} />
+              <a href={sprint.notesUrl} target="_blank" rel="noreferrer"
+                style={{ fontSize: 12, color: '#2563EB', wordBreak: 'break-all', textDecoration: 'underline' }}>
+                {sprint.notesUrl}
+              </a>
+            </div>
+          ) : (
+            <div style={{ padding: '10px 12px', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 6 }}>
+              <a href="https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira"
+                target="_blank" rel="noreferrer"
+                style={{ fontSize: 12, color: '#2563EB', wordBreak: 'break-all', textDecoration: 'underline' }}>
+                https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira?node-id=1-436&t=6tVNlqqW2mJ1RdnY-0
+              </a>
+            </div>
+          )}
+        </div>
+
+        {/* Lampiran */}
+        <div className="task-kanban__panel">
+          <h3 className="task-kanban__panel-title">
+            📎 Lampiran ({sprint.attachments?.length ?? 2})
+          </h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {(sprint.attachments?.length ? sprint.attachments : [
+              { id: 'a1', name: 'Mockup-v1.pdf',      size: '2.4 MB', type: 'pdf' as const },
+              { id: 'a2', name: 'Specs-Backend.docx', size: '1.1 MB', type: 'doc' as const },
+            ]).map((att) => (
+              <div key={att.id} style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: '10px 12px', background: '#fff', border: '1px solid #E5E7EB', borderRadius: 6,
+                transition: 'border-color 0.15s',
+              }}
+                onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#111')}
+                onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E5E7EB')}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {att.type === 'pdf'
+                    ? <FileText size={18} color="#EF4444" />
+                    : <File     size={18} color="#2563EB" />
+                  }
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700 }}>{att.name}</div>
+                    <div style={{ fontSize: 11, color: '#9CA3AF' }}>{att.size}</div>
+                  </div>
+                </div>
+                <button onClick={() => alert(`Mengunduh: ${att.name}`)}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', padding: 4 }}>
+                  <Download size={15} />
+                </button>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* ── RIGHT: Diskusi Tim ──────────────────────────────────────────── */}
-        <div style={{
-          background: '#fff', border: '1px solid #E5E7EB', borderRadius: 8,
-          display: 'flex', flexDirection: 'column', minHeight: 560,
-          position: 'sticky', top: 20,
+        {/* Diskusi Tim */}
+        <div className="task-kanban__panel" style={{
+          display: 'flex', flexDirection: 'column', minHeight: 300, padding: 0,
         }}>
           {/* Chat header */}
-          <div style={{ padding: '18px 20px', borderBottom: '1px solid #F3F4F6' }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>💬 Diskusi Tim</h3>
-            <p style={{ margin: '2px 0 0 0', fontSize: 12, color: '#9CA3AF' }}>
+          <div style={{ padding: '16px 20px', borderBottom: '1px solid #F3F4F6' }}>
+            <h3 className="task-kanban__panel-title" style={{ marginBottom: 2 }}>
+              💬 Diskusi Tim
+            </h3>
+            <p style={{ margin: 0, fontSize: 12, color: '#9CA3AF' }}>
               Ruang koordinasi internal sprint ini.
             </p>
           </div>
 
-          {/* Date divider */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 20px 0' }}>
-            <div style={{ flex: 1, height: 1, background: '#F3F4F6' }} />
-            <span style={{ fontSize: 11, color: '#9CA3AF', background: '#fff', padding: '0 6px' }}>Hari ini</span>
-            <div style={{ flex: 1, height: 1, background: '#F3F4F6' }} />
-          </div>
-
           {/* Messages */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto', padding: '14px 20px', maxHeight: 340 }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', padding: '12px 20px', maxHeight: 260 }}>
             {comments.map((c) => {
               const isMe = c.author.id === currentUser.id;
               return (
-                <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                   <div style={{
-                    width: 32, height: 32, borderRadius: '50%', flexShrink: 0,
+                    width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
                     background: isMe ? '#111' : '#E5E7EB',
                     color: isMe ? '#fff' : '#374151',
-                    fontSize: 12, fontWeight: 700,
+                    fontSize: 10, fontWeight: 700,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                   }}>
                     {c.author.avatar}
                   </div>
                   <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{c.author.name}</span>
-                      <span style={{ fontSize: 11, color: '#9CA3AF' }}>{c.timeString}</span>
-                      {isMe && <span style={{ fontSize: 11, color: '#9CA3AF', marginLeft: 'auto' }}>Anda</span>}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>{c.author.name}</span>
+                      <span style={{ fontSize: 10, color: '#9CA3AF' }}>{c.timeString}</span>
+                      {isMe && <span style={{ fontSize: 10, color: '#9CA3AF', marginLeft: 'auto' }}>Anda</span>}
                     </div>
                     <div style={{
                       background: isMe ? '#111827' : '#F9FAFB',
                       color: isMe ? '#fff' : '#111827',
                       border: '1px solid #E5E7EB',
-                      padding: '10px 14px', borderRadius: 6,
-                      fontSize: 13, lineHeight: 1.45,
+                      padding: '8px 12px', borderRadius: 6,
+                      fontSize: 12, lineHeight: 1.45,
                     }}>
                       {c.content}
                     </div>
@@ -420,27 +615,27 @@ export default function SprintBoardPage() {
           </div>
 
           {/* Message input */}
-          <div style={{ padding: '12px 20px 16px', borderTop: '1px solid #F3F4F6', marginTop: 'auto' }}>
+          <div style={{ padding: '10px 20px 14px', borderTop: '1px solid #F3F4F6', marginTop: 'auto' }}>
             <form onSubmit={handleSendComment}>
-              <div style={{ border: '1px solid #D1D5DB', borderRadius: 6, padding: '8px 12px', background: '#fff' }}>
+              <div style={{ border: '1px solid #D1D5DB', borderRadius: 6, padding: '6px 10px', background: '#fff' }}>
                 <textarea
                   placeholder="Tulis pesan..."
                   value={newComment}
                   onChange={(e) => setNewComment(e.target.value)}
                   rows={2}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendComment(e as any); } }}
-                  style={{ width: '100%', border: 'none', outline: 'none', fontSize: 13, resize: 'none', fontFamily: 'inherit', color: '#111' }}
+                  style={{ width: '100%', border: 'none', outline: 'none', fontSize: 12, resize: 'none', fontFamily: 'inherit', color: '#111' }}
                 />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                  <span style={{ fontSize: 11, color: '#9CA3AF' }}>Tekan Enter untuk mengirim</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 3 }}>
+                  <span style={{ fontSize: 10, color: '#9CA3AF' }}>Enter untuk mengirim</span>
                   <button type="submit" disabled={!newComment.trim()} style={{
                     display: 'flex', alignItems: 'center', gap: 4,
-                    padding: '5px 12px', background: newComment.trim() ? '#111' : '#E5E7EB',
+                    padding: '4px 10px', background: newComment.trim() ? '#111' : '#E5E7EB',
                     color: newComment.trim() ? '#fff' : '#9CA3AF',
-                    border: 'none', borderRadius: 4, fontSize: 12, fontWeight: 700,
+                    border: 'none', borderRadius: 4, fontSize: 11, fontWeight: 700,
                     cursor: newComment.trim() ? 'pointer' : 'not-allowed', transition: 'all 0.15s',
                   }}>
-                    <Send size={12} /> Kirim
+                    <Send size={11} /> Kirim
                   </button>
                 </div>
               </div>
@@ -449,7 +644,17 @@ export default function SprintBoardPage() {
         </div>
       </div>
 
-      {/* ── Edit Sprint Modal ──────────────────────────────────────────────── */}
+      {/* ── Toast Notification ────────────────────────────────────────────── */}
+      {toast && (
+        <div
+          key={toast.key}
+          className={`task-kanban__toast task-kanban__toast--${toast.type}`}
+        >
+          {toast.message}
+        </div>
+      )}
+
+      {/* ── Edit Sprint Modal ────────────────────────────────────────────── */}
       <Modal
         isOpen={showEdit}
         onClose={() => setShowEdit(false)}
@@ -480,7 +685,7 @@ export default function SprintBoardPage() {
         </div>
       </Modal>
 
-      {/* ── Add Task Modal ─────────────────────────────────────────────────── */}
+      {/* ── Add Task Modal ───────────────────────────────────────────────── */}
       <Modal
         isOpen={showAddTask}
         onClose={() => setShowAddTask(false)}
@@ -519,6 +724,16 @@ export default function SprintBoardPage() {
                 <option value="OPS">Ops</option>
               </select>
             </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Assignee</label>
+            <select className="form-input" value={newTask.assigneeId}
+              onChange={(e) => setNewTask({ ...newTask, assigneeId: e.target.value })}>
+              <option value="">Unassigned</option>
+              {project.members.map((m) => (
+                <option key={m.user.id} value={m.user.id}>{m.user.name}</option>
+              ))}
+            </select>
           </div>
           <div className="form-group">
             <label className="form-label">Deskripsi</label>

@@ -123,3 +123,51 @@ export const roleLabels: Record<UserRole, string> = {
   team_leader: 'Team Leader',
   member: 'Member',
 };
+
+// ==========================================
+// Task Status Transition Matrix (FR-STM-05)
+// ==========================================
+
+/**
+ * Defines which status transitions are allowed for tasks.
+ * - todo             → in_progress
+ * - in_progress      → todo, blocked, waiting_approval
+ * - blocked          → in_progress
+ * - waiting_approval → in_progress (reject, FR-STM-06), done (approve)
+ * - done             → in_progress (reopen, FR-STM-07 — RBAC deferred)
+ */
+export const ALLOWED_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
+  todo:             ['in_progress'],
+  in_progress:      ['todo', 'blocked', 'waiting_approval'],
+  blocked:          ['in_progress'],
+  waiting_approval: ['in_progress', 'done'],
+  done:             ['in_progress'],
+};
+
+/** Check if a task status transition is valid per the matrix. */
+export function isTransitionAllowed(from: TaskStatus, to: TaskStatus): boolean {
+  if (from === to) return false;
+  return ALLOWED_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+/** Human-readable label for a specific transition. */
+export function getTransitionLabel(from: TaskStatus, to: TaskStatus): string {
+  const labels: Record<string, string> = {
+    'todo->in_progress':             'Mulai Kerjakan',
+    'in_progress->todo':             'Kembalikan ke To Do',
+    'in_progress->blocked':          'Tandai Terblokir',
+    'in_progress->waiting_approval': 'Ajukan Approval',
+    'blocked->in_progress':          'Buka Blokir',
+    'waiting_approval->in_progress': 'Tolak / Kembalikan',
+    'waiting_approval->done':        'Setujui & Selesai',
+    'done->in_progress':             'Buka Kembali (Reopen)',
+  };
+  return labels[`${from}->${to}`] ?? `${taskStatusLabels[from]} → ${taskStatusLabels[to]}`;
+}
+
+/** Human-readable reason why a transition is NOT allowed. */
+export function getTransitionBlockedReason(from: TaskStatus, to: TaskStatus): string {
+  const allowed = ALLOWED_TRANSITIONS[from] ?? [];
+  const allowedLabels = allowed.map((s) => taskStatusLabels[s]).join(', ');
+  return `Task berstatus "${taskStatusLabels[from]}" hanya dapat dipindahkan ke: ${allowedLabels || '(tidak ada transisi)'}`;
+}

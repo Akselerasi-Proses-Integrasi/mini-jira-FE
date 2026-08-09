@@ -5,9 +5,10 @@ import type { Project, ProjectMember } from '../types';
 import { useAppContext } from '../context/AppContext';
 import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
+import { hasPermission } from '../utils/rbac';
 
 export default function MemberManagementPage() {
-  const { project } = useOutletContext<{ project: Project }>();
+  const { project, currentUserRole } = useOutletContext<{ project: Project, currentUserRole: import('../types').UserRole }>();
   const { projects, setProjects } = useAppContext();
   const navigate = useNavigate();
   const [members, setMembers] = useState<ProjectMember[]>(project.members);
@@ -15,6 +16,8 @@ export default function MemberManagementPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const isClosed = project.status === 'closed';
+
+  const canManageMembers = hasPermission(currentUserRole, 'MANAGE_MEMBERS');
 
   const persistMembers = (nextMembers: ProjectMember[]) => {
     setMembers(nextMembers);
@@ -78,7 +81,7 @@ export default function MemberManagementPage() {
           <h2>User & Role Management</h2>
           <p>Kelola invite email, join by code, dan penetapan Team Leader sesuai FR-URM.</p>
         </div>
-        <button className="btn btn--primary" onClick={() => setShowInviteModal(true)} disabled={isClosed}>
+        <button className="btn btn--primary" onClick={() => setShowInviteModal(true)} disabled={isClosed || !canManageMembers}>
           <UserPlus size={16} />
           Undang Anggota
         </button>
@@ -103,7 +106,7 @@ export default function MemberManagementPage() {
           <p className="system-panel__description">
             Owner atau Team Leader mengundang pengguna langsung sebagai Member proyek.
           </p>
-          <button className="btn btn--primary mt-4" onClick={() => setShowInviteModal(true)} disabled={isClosed}>
+          <button className="btn btn--primary mt-4" onClick={() => setShowInviteModal(true)} disabled={isClosed || !canManageMembers}>
             <UserPlus size={16} />
             Kirim Invite
           </button>
@@ -198,7 +201,7 @@ export default function MemberManagementPage() {
 
               {/* Actions */}
               <div style={{ position: 'relative' }}>
-                {member.role !== 'owner' && (
+                {canManageMembers && member.role !== 'owner' && (
                   <>
                     <button
                       className="topbar__icon-btn"

@@ -4,14 +4,23 @@ import { ArrowLeft } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import type { Project, ProjectMember } from '../types';
 
+import { hasPermission } from '../utils/rbac';
+import Modal from '../components/ui/Modal';
+
 export default function ProjectSettingsPage() {
-  const { project } = useOutletContext<{ project: Project }>();
+  const { project, currentUserRole } = useOutletContext<{ project: Project, currentUserRole: import('../types').UserRole }>();
   const navigate = useNavigate();
-  const { projects, setProjects, sprints, setSprints } = useAppContext();
+  const { projects, setProjects, sprints, setSprints, tasks: allTasks } = useAppContext();
   const [status, setStatus] = useState<'active' | 'closed'>(project.status);
   const [hasTeamLeader, setHasTeamLeader] = useState<boolean>(project.hasTeamLeader);
   const [approvalMode, setApprovalMode] = useState<'default' | 'restricted'>(project.approvalMode);
   const [members] = useState<ProjectMember[]>(project.members);
+  
+  const [showCloseWarning, setShowCloseWarning] = useState(false);
+
+  const canManageProject = hasPermission(currentUserRole, 'MANAGE_PROJECT');
+  const isClosed = status === 'closed';
+  const isFormLocked = !canManageProject || isClosed;
 
   // Ambil data sprint yang ada di project ini untuk di assign
   const projectSprints = sprints.filter(s => s.projectId === project.id);
@@ -45,6 +54,18 @@ export default function ProjectSettingsPage() {
     }));
 
     alert('Pengaturan proyek dan penugasan sprint berhasil disimpan!');
+  };
+
+  const handleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newStatus = e.target.value as 'active' | 'closed';
+    if (newStatus === 'closed') {
+      const incompleteTasks = allTasks.filter(t => t.projectId === project.id && t.status !== 'done');
+      if (incompleteTasks.length > 0) {
+        setShowCloseWarning(true);
+        return;
+      }
+    }
+    setStatus(newStatus);
   };
 
 
@@ -95,25 +116,27 @@ export default function ProjectSettingsPage() {
           </p>
         </div>
 
-        <button
-          onClick={handleSave}
-          style={{
-            padding: '10px 20px',
-            backgroundColor: '#000000',
-            color: '#FFFFFF',
-            fontSize: '13px',
-            fontWeight: 700,
-            border: 'none',
-            borderRadius: '4px',
-            cursor: 'pointer',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
-            transition: 'opacity 0.15s',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.85')}
-          onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
-        >
-          Simpan Perubahan
-        </button>
+        {canManageProject && (
+          <button
+            onClick={handleSave}
+            style={{
+              padding: '10px 20px',
+              backgroundColor: '#000000',
+              color: '#FFFFFF',
+              fontSize: '13px',
+              fontWeight: 700,
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
+              transition: 'opacity 0.15s',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.85')}
+            onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
+          >
+            Simpan Perubahan
+          </button>
+        )}
       </div>
 
       {/* Two Column Grid */}
@@ -155,7 +178,8 @@ export default function ProjectSettingsPage() {
             </label>
             <select
               value={status}
-              onChange={(e) => setStatus(e.target.value as 'active' | 'closed')}
+              onChange={handleStatusChange}
+              disabled={!canManageProject}
               style={{
                 width: '100%',
                 padding: '10px 14px',
@@ -166,7 +190,8 @@ export default function ProjectSettingsPage() {
                 outline: 'none',
                 color: status === 'active' ? '#166534' : '#374151',
                 backgroundColor: status === 'active' ? '#F0FDF4' : '#F3F4F6',
-                cursor: 'pointer',
+                cursor: canManageProject ? 'pointer' : 'not-allowed',
+                opacity: canManageProject ? 1 : 0.7,
               }}
             >
               <option value="active">Aktif &mdash; Proyek sedang berjalan</option>
@@ -198,14 +223,15 @@ export default function ProjectSettingsPage() {
                 </div>
               </div>
               <div
-                onClick={() => setHasTeamLeader(!hasTeamLeader)}
+                onClick={() => !isFormLocked && setHasTeamLeader(!hasTeamLeader)}
                 style={{
                   width: '44px',
                   height: '24px',
                   backgroundColor: hasTeamLeader ? '#3B82F6' : '#E5E7EB',
                   borderRadius: '12px',
                   position: 'relative',
-                  cursor: 'pointer',
+                  cursor: !isFormLocked ? 'pointer' : 'not-allowed',
+                  opacity: !isFormLocked ? 1 : 0.7,
                   transition: 'background-color 0.2s',
                   flexShrink: 0,
                 }}
@@ -244,6 +270,7 @@ export default function ProjectSettingsPage() {
             <select
               value={approvalMode}
               onChange={(e) => setApprovalMode(e.target.value as 'default' | 'restricted')}
+              disabled={isFormLocked}
               style={{
                 width: '100%',
                 padding: '10px 14px',
@@ -253,7 +280,8 @@ export default function ProjectSettingsPage() {
                 outline: 'none',
                 color: '#111827',
                 backgroundColor: '#FFFFFF',
-                cursor: 'pointer',
+                cursor: !isFormLocked ? 'pointer' : 'not-allowed',
+                opacity: !isFormLocked ? 1 : 0.7,
               }}
             >
               <option value="restricted">Restricted &mdash; Hanya Owner dan Team Leader yang dapat menyetujui task.</option>
@@ -302,10 +330,12 @@ export default function ProjectSettingsPage() {
                 <select
                   value={selectedSprintIdx}
                   onChange={(e) => setSelectedSprintIdx(Number(e.target.value))}
+                  disabled={isFormLocked}
                   style={{
                     width: '100%', padding: '10px 12px', fontSize: '13px', fontWeight: 600,
                     border: '1px solid #D1D5DB', borderRadius: '6px', outline: 'none',
-                    color: '#111827', backgroundColor: '#F9FAFB', cursor: 'pointer',
+                    color: '#111827', backgroundColor: '#F9FAFB', cursor: !isFormLocked ? 'pointer' : 'not-allowed',
+                    opacity: !isFormLocked ? 1 : 0.7,
                   }}
                 >
                   {sprintAssignments.map((sa, i) => (
@@ -330,6 +360,7 @@ export default function ProjectSettingsPage() {
                         ANGGOTA PROYEK
                       </span>
                       <button
+                        disabled={isFormLocked}
                         onClick={() => {
                           setSprintAssignments((prev) =>
                             prev.map((s, i) => i !== selectedSprintIdx ? s : {
@@ -340,7 +371,8 @@ export default function ProjectSettingsPage() {
                         }}
                         style={{
                           fontSize: '11px', color: '#6B7280', background: 'none',
-                          border: 'none', cursor: 'pointer', textDecoration: 'underline', padding: 0,
+                          border: 'none', cursor: !isFormLocked ? 'pointer' : 'not-allowed', textDecoration: 'underline', padding: 0,
+                          opacity: !isFormLocked ? 1 : 0.5,
                         }}
                       >
                         {allSelected ? 'Batalkan Semua' : 'Pilih Semua'}
@@ -389,6 +421,7 @@ export default function ProjectSettingsPage() {
                             <input
                               type="checkbox"
                               checked={checked}
+                              disabled={isFormLocked}
                               onChange={() => {
                                 setSprintAssignments((prev) =>
                                   prev.map((s, i) => {
@@ -400,7 +433,7 @@ export default function ProjectSettingsPage() {
                                   })
                                 );
                               }}
-                              style={{ width: 16, height: 16, accentColor: '#16A34A', flexShrink: 0, cursor: 'pointer' }}
+                              style={{ width: 16, height: 16, accentColor: '#16A34A', flexShrink: 0, cursor: !isFormLocked ? 'pointer' : 'not-allowed' }}
                             />
                           </label>
                         );
@@ -417,6 +450,33 @@ export default function ProjectSettingsPage() {
           )}
         </div>
       </div>
+
+      <Modal
+        isOpen={showCloseWarning}
+        onClose={() => setShowCloseWarning(false)}
+        title="Peringatan Penutupan Proyek"
+        footer={
+          <>
+            <button className="btn btn--secondary" onClick={() => setShowCloseWarning(false)}>
+              Batal
+            </button>
+            <button
+              className="btn btn--primary"
+              style={{ backgroundColor: '#EF4444' }}
+              onClick={() => {
+                setStatus('closed');
+                setShowCloseWarning(false);
+              }}
+            >
+              Ya, Tutup Proyek
+            </button>
+          </>
+        }
+      >
+        <div style={{ fontSize: '14px', color: '#374151', lineHeight: 1.5 }}>
+          Terdapat beberapa task yang <strong>belum selesai (belum Done)</strong>. Menutup proyek akan mengunci semua pengaturan dan memblokir pergerakan task. Apakah Anda yakin ingin menutup proyek ini?
+        </div>
+      </Modal>
     </div>
   );
 }

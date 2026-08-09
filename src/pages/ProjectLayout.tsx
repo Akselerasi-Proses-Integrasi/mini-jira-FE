@@ -4,7 +4,7 @@ import { useAppContext } from '../context/AppContext';
 export default function ProjectLayout() {
   const { projectId } = useParams();
   const navigate = useNavigate();
-  const { projects } = useAppContext();
+  const { projects, currentUser } = useAppContext();
   const project = projects.find((p) => p.id === projectId) || projects[0];
 
   if (!project) {
@@ -35,9 +35,11 @@ export default function ProjectLayout() {
     );
   }
 
+  const currentUserRole = project.members.find(m => m.user.id === currentUser.id)?.role;
+
   return (
     <div style={{ width: '100%', minHeight: '100%' }}>
-      <Outlet context={{ project }} />
+      <Outlet context={{ project, currentUserRole }} />
     </div>
   );
 }
