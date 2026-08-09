@@ -47,7 +47,7 @@ export default function JoinProjectModal({ isOpen, onClose, onJoin }: JoinProjec
           flexDirection: 'column',
         }}
       >
-        <h3 style={{ fontSize: '22px', fontWeight: 700, color: '#000000', marginBottom: '8px', letterSpacing: '-0.02em' }}>
+        <h3 style={{ fontSize: '22px', fontWeight: 700, color: '#000000', marginBottom: '8px', letterSpacing: 0 }}>
           Gabung Proyek
         </h3>
         <p style={{ fontSize: '13px', color: '#6B7280', lineHeight: 1.5, marginBottom: '24px' }}>

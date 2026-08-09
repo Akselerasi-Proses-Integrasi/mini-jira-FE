@@ -61,7 +61,7 @@ export default function LoginPage() {
           >
             M
           </div>
-          <span style={{ fontSize: '20px', fontWeight: 700, color: '#000000', letterSpacing: '-0.02em' }}>
+          <span style={{ fontSize: '20px', fontWeight: 700, color: '#000000', letterSpacing: 0 }}>
             Mini Jira
           </span>
         </div>

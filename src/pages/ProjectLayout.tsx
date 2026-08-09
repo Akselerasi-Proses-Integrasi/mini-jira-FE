@@ -1,9 +1,10 @@
 import { useParams, Outlet, useNavigate } from 'react-router-dom';
-import { projects } from '../data/mockData';
+import { useAppContext } from '../context/AppContext';
 
 export default function ProjectLayout() {
   const { projectId } = useParams();
   const navigate = useNavigate();
+  const { projects } = useAppContext();
   const project = projects.find((p) => p.id === projectId) || projects[0];
 
   if (!project) {

@@ -7,6 +7,7 @@ export type ApprovalMode = 'default' | 'restricted';
 export type UserRole = 'owner' | 'team_leader' | 'member';
 export type TaskStatus = 'todo' | 'in_progress' | 'blocked' | 'waiting_approval' | 'done';
 export type SprintStatus = 'planning' | 'active' | 'completed';
+export type SprintBoardStatus = 'todo' | 'in_progress' | 'blocked' | 'waiting_approval' | 'done';
 
 export interface User {
   id: string;
@@ -56,9 +57,11 @@ export interface Sprint {
   name: string;
   goal?: string;
   status: SprintStatus;
+  boardStatus?: SprintBoardStatus; // Position in 5-column kanban board
   startDate: string;
   endDate: string;
   tasks: Task[];
+  assignedMemberIds?: string[]; // Added for system flow
   notesUrl?: string;
   attachments?: SprintAttachment[];
 }

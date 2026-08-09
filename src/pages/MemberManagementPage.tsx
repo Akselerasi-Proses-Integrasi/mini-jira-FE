@@ -1,45 +1,129 @@
-import { useOutletContext } from 'react-router-dom';
+import { useOutletContext, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { Mail, MoreHorizontal, UserPlus, Shield, ShieldOff, UserMinus } from 'lucide-react';
+import { Archive, ArrowLeft, KeyRound, Mail, MoreHorizontal, UserPlus, Shield, ShieldOff, UserMinus } from 'lucide-react';
 import type { Project, ProjectMember } from '../types';
+import { useAppContext } from '../context/AppContext';
 import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 
 export default function MemberManagementPage() {
   const { project } = useOutletContext<{ project: Project }>();
+  const { projects, setProjects } = useAppContext();
+  const navigate = useNavigate();
+  const [members, setMembers] = useState<ProjectMember[]>(project.members);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
+  const isClosed = project.status === 'closed';
+
+  const persistMembers = (nextMembers: ProjectMember[]) => {
+    setMembers(nextMembers);
+    setProjects(projects.map((item) => (item.id === project.id ? { ...item, members: nextMembers } : item)));
+  };
 
   const handleInvite = (e: React.FormEvent) => {
     e.preventDefault();
-    alert(`Undangan dikirim ke ${inviteEmail}`);
+    if (isClosed || !inviteEmail.trim()) return;
+    const email = inviteEmail.trim();
+    const name = email.split('@')[0].replace('.', ' ');
+    const formattedName = name
+      .split(' ')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+    const invited: ProjectMember = {
+      user: {
+        id: 'u_' + Date.now(),
+        name: formattedName,
+        email,
+        avatar: formattedName.charAt(0).toUpperCase(),
+      },
+      role: 'member',
+      joinedAt: new Date().toISOString().split('T')[0],
+    };
+    persistMembers([...members, invited]);
     setInviteEmail('');
     setShowInviteModal(false);
   };
 
+  const toggleLeader = (member: ProjectMember) => {
+    const nextRole = member.role === 'team_leader' ? 'member' : 'team_leader';
+    persistMembers(members.map((item) => (item.user.id === member.user.id ? { ...item, role: nextRole } : item)));
+    setActiveMenu(null);
+  };
+
+  const removeMember = (member: ProjectMember) => {
+    persistMembers(members.filter((item) => item.user.id !== member.user.id));
+    setActiveMenu(null);
+  };
+
   const roleOrder = { owner: 0, team_leader: 1, member: 2 };
-  const sortedMembers = [...project.members].sort((a, b) => roleOrder[a.role] - roleOrder[b.role]);
+  const sortedMembers = [...members].sort((a, b) => roleOrder[a.role] - roleOrder[b.role]);
 
   return (
-    <div className="fade-in">
-      {/* Header */}
-      <div className="flex-between" style={{ marginBottom: 'var(--space-6)' }}>
-        <div>
-          <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 700 }}>Anggota Tim</h3>
-          <p style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>
-            {project.members.length} anggota terdaftar
-          </p>
+    <div className="system-page fade-in">
+      <div className="page-header">
+        <div className="page-header__info">
+          <button
+            onClick={() => navigate(`/project/${project.id}/overview`)}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 4,
+              background: 'none', border: '1px solid #E5E7EB',
+              borderRadius: 6, padding: '4px 10px', cursor: 'pointer',
+              fontSize: 12, fontWeight: 600, color: '#6B7280',
+              marginBottom: 8,
+            }}
+          >
+            <ArrowLeft size={13} /> Kembali
+          </button>
+          <h2>User & Role Management</h2>
+          <p>Kelola invite email, join by code, dan penetapan Team Leader sesuai FR-URM.</p>
         </div>
-        <button className="btn btn--primary" onClick={() => setShowInviteModal(true)}>
+        <button className="btn btn--primary" onClick={() => setShowInviteModal(true)} disabled={isClosed}>
           <UserPlus size={16} />
           Undang Anggota
         </button>
       </div>
 
-      {/* Members Table */}
+      {isClosed && (
+        <div className="readonly-banner">
+          <Archive size={18} />
+          <div>
+            <strong>Project Closed - Role Read Only</strong>
+            <span>Undangan dan perubahan role dikunci karena proyek sudah masuk arsip.</span>
+          </div>
+        </div>
+      )}
+
+      <div className="module-grid">
+        <section className="module-card">
+          <div className="module-card__header">
+            <h3 className="module-card__title">Invite via Email</h3>
+            <Mail size={18} />
+          </div>
+          <p className="system-panel__description">
+            Owner atau Team Leader mengundang pengguna langsung sebagai Member proyek.
+          </p>
+          <button className="btn btn--primary mt-4" onClick={() => setShowInviteModal(true)} disabled={isClosed}>
+            <UserPlus size={16} />
+            Kirim Invite
+          </button>
+        </section>
+        <section className="module-card">
+          <div className="module-card__header">
+            <h3 className="module-card__title">Join by Code</h3>
+            <KeyRound size={18} />
+          </div>
+          <p className="system-panel__description">
+            Pengguna dapat bergabung dengan kode proyek unik yang di-generate saat proyek dibuat.
+          </p>
+          <div className="metric-card mt-4">
+            <div className="metric-card__value">{project.code}</div>
+            <div className="metric-card__label">Kode Proyek</div>
+          </div>
+        </section>
+      </div>
+
       <div className="settings-section" style={{ padding: 0, overflow: 'hidden' }}>
-        {/* Table Header */}
         <div
           style={{
             display: 'grid',
@@ -61,7 +145,6 @@ export default function MemberManagementPage() {
           <span></span>
         </div>
 
-        {/* Member Rows */}
         <div className="members-list">
           {sortedMembers.map((member) => (
             <div
@@ -119,6 +202,7 @@ export default function MemberManagementPage() {
                   <>
                     <button
                       className="topbar__icon-btn"
+                      disabled={isClosed}
                       onClick={() => setActiveMenu(activeMenu === member.user.id ? null : member.user.id)}
                     >
                       <MoreHorizontal size={16} />
@@ -151,12 +235,7 @@ export default function MemberManagementPage() {
                               gap: 8,
                             }}
                             onClick={() => {
-                              setActiveMenu(null);
-                              alert(
-                                member.role === 'team_leader'
-                                  ? `${member.user.name} dicabut sebagai Team Leader`
-                                  : `${member.user.name} ditetapkan sebagai Team Leader`
-                              );
+                              if (!isClosed) toggleLeader(member);
                             }}
                             onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-hover)')}
                             onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
@@ -184,8 +263,7 @@ export default function MemberManagementPage() {
                             gap: 8,
                           }}
                           onClick={() => {
-                            setActiveMenu(null);
-                            alert(`${member.user.name} dikeluarkan dari proyek`);
+                            if (!isClosed) removeMember(member);
                           }}
                           onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-surface-hover)')}
                           onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}

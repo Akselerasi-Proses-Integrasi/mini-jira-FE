@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useParams, useNavigate, useOutletContext, Link } from 'react-router-dom';
 import {
+  ArrowLeft,
   Calendar,
-  Settings,
   CheckSquare,
   Square,
   Link as LinkIcon,
@@ -10,25 +10,38 @@ import {
   File,
   Download,
   Send,
-  ArrowLeft,
-  MessageSquare,
+  Settings,
+  Plus,
 } from 'lucide-react';
 import type { Project, Sprint, Task, Comment } from '../types';
-import { sprints as allSprints, tasks as allTasks, currentUser } from '../data/mockData';
+import { useAppContext } from '../context/AppContext';
 import Modal from '../components/ui/Modal';
+
+const PRIORITY_LABEL: Record<string, string> = {
+  low: 'Prioritas Rendah',
+  medium: 'Prioritas Sedang',
+  high: 'Prioritas Tinggi',
+  critical: 'Kritis',
+};
+
+const PRIORITY_STYLE: Record<string, React.CSSProperties> = {
+  low:      { backgroundColor: '#F3F4F6', color: '#6B7280' },
+  medium:   { backgroundColor: '#FEF3C7', color: '#92400E' },
+  high:     { backgroundColor: '#FEE2E2', color: '#991B1B' },
+  critical: { backgroundColor: '#EDE9FE', color: '#5B21B6' },
+};
 
 export default function SprintBoardPage() {
   const { projectId, sprintId } = useParams();
   const { project } = useOutletContext<{ project: Project }>();
   const navigate = useNavigate();
 
-  const sprintInitial = allSprints.find((s) => s.id === sprintId) || allSprints[0];
-  const [sprint, setSprint] = useState<Sprint>(sprintInitial);
-  const [tasksList, setTasksList] = useState<Task[]>(
-    allTasks.filter((t) => t.sprintId === sprint.id || t.id === 't2' || t.id === 't5')
-  );
+  const { sprints: allSprints, tasks: allTasks, setTasks, currentUser } = useAppContext();
 
-  // Discussion comments state
+  const sprint = allSprints.find((s) => s.id === sprintId) ?? allSprints[0];
+  const sprintTasks = allTasks.filter((t) => t.sprintId === sprint?.id);
+
+  // ── Discussion state ─────────────────────────────────────────────────────
   const [comments, setComments] = useState<Comment[]>([
     {
       id: 'dc1',
@@ -48,21 +61,47 @@ export default function SprintBoardPage() {
     },
   ]);
   const [newComment, setNewComment] = useState('');
-  const [showEditModal, setShowEditModal] = useState(false);
+
+  // ── Edit sprint modal ────────────────────────────────────────────────────
+  const [showEdit, setShowEdit] = useState(false);
   const [editForm, setEditForm] = useState({
-    name: sprint.name,
-    startDate: sprint.startDate,
-    endDate: sprint.endDate,
+    name: sprint?.name ?? '',
+    startDate: sprint?.startDate ?? '',
+    endDate: sprint?.endDate ?? '',
   });
 
-  const toggleTaskDone = (taskId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setTasksList((prev) =>
+  // ── Add task modal ───────────────────────────────────────────────────────
+  const [showAddTask, setShowAddTask] = useState(false);
+  const [newTask, setNewTask] = useState({
+    title: '',
+    priority: 'medium' as Task['priority'],
+    category: 'DESIGN' as NonNullable<Task['category']>,
+    description: '',
+  });
+
+  if (!sprint) {
+    return (
+      <div className="page-container fade-in">
+        <p>Sprint tidak ditemukan.</p>
+      </div>
+    );
+  }
+
+  const isClosed = project.status === 'closed';
+
+  // ── Helpers ──────────────────────────────────────────────────────────────
+  const formatDate = (d: string) => {
+    try {
+      return new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    } catch { return d; }
+  };
+
+  const toggleTaskDone = (taskId: string) => {
+    if (isClosed) return;
+    setTasks((prev) =>
       prev.map((t) => {
-        if (t.id === taskId) {
-          return { ...t, status: t.status === 'done' ? 'in_progress' : 'done' };
-        }
-        return t;
+        if (t.id !== taskId) return t;
+        return { ...t, status: t.status === 'done' ? 'todo' : 'done' };
       })
     );
   };
@@ -72,442 +111,306 @@ export default function SprintBoardPage() {
     if (!newComment.trim()) return;
     const now = new Date();
     const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-    const added: Comment = {
-      id: 'dc_' + Date.now(),
-      taskId: 'sprint-chat',
-      author: currentUser,
-      content: newComment.trim(),
-      createdAt: now.toISOString(),
-      timeString: timeStr,
-    };
-    setComments([...comments, added]);
+    setComments((prev) => [
+      ...prev,
+      {
+        id: 'dc_' + Date.now(),
+        taskId: 'sprint-chat',
+        author: currentUser,
+        content: newComment.trim(),
+        createdAt: now.toISOString(),
+        timeString: timeStr,
+      },
+    ]);
     setNewComment('');
   };
 
-  const handleSaveSprint = (e: React.FormEvent) => {
+  const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
-    setSprint({ ...sprint, name: editForm.name, startDate: editForm.startDate, endDate: editForm.endDate });
-    setShowEditModal(false);
+    if (!newTask.title.trim() || isClosed) return;
+    const projectTasks = allTasks.filter((t) => t.projectId === project.id);
+    const created: Task = {
+      id: 't' + Date.now(),
+      sprintId: sprint.id,
+      projectId: project.id,
+      code: `TKT-${100 + projectTasks.length + 1}`,
+      title: newTask.title.trim(),
+      description: newTask.description || '',
+      status: 'todo',
+      priority: newTask.priority,
+      category: newTask.category,
+      creatorTeam: 'UI/UX Design',
+      assignee: project.members[0]?.user,
+      reporter: project.members[0]?.user,
+      comments: [],
+      createdAt: new Date().toISOString().split('T')[0],
+      updatedAt: new Date().toISOString().split('T')[0],
+    };
+    setTasks((prev) => [...prev, created]);
+    setShowAddTask(false);
+    setNewTask({ title: '', priority: 'medium', category: 'DESIGN', description: '' });
   };
 
-  const formatDateRange = (start: string, end: string) => {
-    try {
-      const s = new Date(start);
-      const e = new Date(end);
-      const sDay = s.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
-      const eDay = e.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
-      return `${sDay} - ${eDay}`;
-    } catch {
-      return '24 Okt - 07 Nov';
-    }
+  const sprintStatusLabel: Record<string, string> = {
+    planning:  'PERENCANAAN',
+    active:    'SEDANG BERJALAN',
+    completed: 'SELESAI',
   };
 
   return (
-    <div style={{ padding: '28px 36px', maxWidth: '1400px', margin: '0 auto' }} className="fade-in">
-      {/* Breadcrumbs */}
-      <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '16px', fontWeight: 500 }}>
-        <Link to="/dashboard" style={{ color: '#6B7280', textDecoration: 'none' }}>
-          Dasbor
-        </Link>{' '}
-        <span style={{ margin: '0 6px' }}>/</span>
-        <Link to={`/project/${project.id}/overview`} style={{ color: '#4B5563', textDecoration: 'none' }}>
-          {project.name}
-        </Link>{' '}
-        <span style={{ margin: '0 6px' }}>/</span>
-        <span style={{ color: '#000000', fontWeight: 600 }}>Sprint 1</span>
-      </div>
+    <div className="page-container fade-in" style={{ maxWidth: 1200 }}>
+      {/* Breadcrumb */}
+      <nav className="breadcrumb">
+        <Link to="/dashboard">Dasbor</Link>
+        <span className="breadcrumb__sep">/</span>
+        <Link to={`/project/${project.id}/overview`}>{project.name}</Link>
+        <span className="breadcrumb__sep">/</span>
+        <span className="breadcrumb__current">{sprint.name}</span>
+      </nav>
 
-      {/* Header Section */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          marginBottom: '28px',
-          flexWrap: 'wrap',
-          gap: '16px',
-        }}
-      >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px', flexWrap: 'wrap' }}>
-            <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#000000', margin: 0, letterSpacing: '-0.02em' }}>
-              {sprint.name}
-            </h1>
+      {/* Sprint header */}
+      <div className="page-header" style={{ marginBottom: 28 }}>
+        <div className="page-header__info">
+          <button
+            onClick={() => navigate(`/project/${projectId}/sprints`)}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 4,
+              background: 'none', border: '1px solid #E5E7EB',
+              borderRadius: 6, padding: '4px 10px', cursor: 'pointer',
+              fontSize: 12, fontWeight: 600, color: '#6B7280',
+              marginBottom: 8,
+            }}
+          >
+            <ArrowLeft size={13} /> Kembali
+          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 6 }}>
+            <h2 style={{ margin: 0 }}>{sprint.name}</h2>
             <span
               style={{
-                backgroundColor: '#DCFCE7',
-                color: '#166534',
-                fontSize: '11px',
-                fontWeight: 700,
-                padding: '4px 10px',
-                borderRadius: '12px',
-                letterSpacing: '0.03em',
+                fontSize: 11, fontWeight: 700, padding: '3px 10px',
+                borderRadius: 999, border: '1.5px solid #22C55E',
+                color: '#16A34A', letterSpacing: '0.04em',
               }}
             >
-              SEDANG BERJALAN
+              ● {sprintStatusLabel[sprint.status] ?? sprint.status.toUpperCase()}
             </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#6B7280', fontSize: '13px', fontWeight: 500 }}>
-            <Calendar size={15} />
-            <span>{formatDateRange(sprint.startDate, sprint.endDate)}</span>
-          </div>
+          <p style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0, color: 'var(--color-text-muted)', fontSize: 'var(--font-size-sm)' }}>
+            <Calendar size={14} />
+            {formatDate(sprint.startDate)} — {formatDate(sprint.endDate)}
+          </p>
         </div>
-
-        <button
-          onClick={() => setShowEditModal(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '9px 16px',
-            backgroundColor: '#FFFFFF',
-            color: '#374151',
-            border: '1px solid #D1D5DB',
-            borderRadius: '4px',
-            fontSize: '13px',
-            fontWeight: 600,
-            cursor: 'pointer',
-            transition: 'all 0.15s',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#000000')}
-          onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#D1D5DB')}
-        >
-          <Settings size={15} />
-          Edit Sprint
-        </button>
+        <div className="page-header__actions">
+          {!isClosed && (
+            <button className="btn btn--primary" style={{ background: '#111', color: '#fff', display: 'flex', alignItems: 'center', gap: 6 }}
+              onClick={() => setShowEdit(true)}>
+              <Settings size={14} /> Edit Sprint
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Two Column Grid */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '7fr 5fr',
-          gap: '28px',
-          alignItems: 'start',
-        }}
-      >
-        {/* LEFT COLUMN: Tasks, Notes, Attachments */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {/* Daftar Tugas Card */}
-          <div
-            style={{
-              backgroundColor: '#FFFFFF',
-              border: '1px solid #E5E7EB',
-              borderRadius: '6px',
-              padding: '24px',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#000000', margin: 0 }}>
-                Daftar Tugas
-              </h3>
-              <button
-                onClick={() => navigate(`/project/${project.id}/overview`)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#2563EB',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                + Tambah Tugas
-              </button>
+      {/* Two-column layout */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 28, alignItems: 'start' }}>
+
+        {/* ── LEFT: Daftar Tugas + Catatan + Lampiran ────────────────────── */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+          {/* Daftar Tugas */}
+          <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: 8, padding: 24 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Daftar Tugas</h3>
+              {!isClosed && (
+                <button
+                  onClick={() => setShowAddTask(true)}
+                  style={{ background: 'none', border: 'none', color: '#2563EB', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+                >
+                  <Plus size={14} /> Tambah Tugas
+                </button>
+              )}
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {tasksList.map((task) => {
-                const isDone = task.status === 'done';
-                const isHigh = task.priority === 'high' || task.priority === 'critical';
-
-                return (
-                  <div
-                    key={task.id}
-                    onClick={() => navigate(`/project/${project.id}/task/${task.id}`)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '14px 16px',
-                      backgroundColor: isDone ? '#F9FAFB' : '#FFFFFF',
-                      border: '1px solid #E5E7EB',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s',
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#000000')}
-                    onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E5E7EB')}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                      <button
-                        onClick={(e) => toggleTaskDone(task.id, e)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          cursor: 'pointer',
-                          color: isDone ? '#2563EB' : '#9CA3AF',
-                          marginTop: '2px',
-                        }}
-                      >
-                        {isDone ? <CheckSquare size={18} /> : <Square size={18} />}
-                      </button>
-                      <div>
-                        <div
-                          style={{
-                            fontSize: '14px',
-                            fontWeight: 700,
-                            color: isDone ? '#6B7280' : '#111827',
-                            textDecoration: isDone ? 'line-through' : 'none',
-                            marginBottom: '4px',
-                          }}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {sprintTasks.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '24px 0', color: '#9CA3AF', fontSize: 13 }}>
+                  Belum ada task di sprint ini.
+                  {!isClosed && ' Klik "+ Tambah Tugas" untuk memulai.'}
+                </div>
+              ) : (
+                sprintTasks.map((task) => {
+                  const isDone = task.status === 'done';
+                  return (
+                    <div
+                      key={task.id}
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        padding: '14px 16px',
+                        background: isDone ? '#F9FAFB' : '#fff',
+                        border: '1px solid #E5E7EB', borderRadius: 6,
+                        transition: 'border-color 0.15s',
+                        cursor: 'pointer',
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#111827')}
+                      onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E5E7EB')}
+                    >
+                      {/* Left: checkbox + title */}
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                        <button
+                          onClick={() => toggleTaskDone(task.id)}
+                          style={{ background: 'none', border: 'none', padding: 0, cursor: isClosed ? 'default' : 'pointer', color: isDone ? '#2563EB' : '#9CA3AF', marginTop: 1 }}
                         >
-                          {task.title}
-                        </div>
-                        <div style={{ fontSize: '12px', color: '#6B7280' }}>
-                          {task.code} &bull; {task.creatorTeam || 'Backend Ops'}
+                          {isDone ? <CheckSquare size={18} /> : <Square size={18} />}
+                        </button>
+                        <div onClick={() => navigate(`/project/${project.id}/task/${task.id}`)}>
+                          <div style={{ fontSize: 14, fontWeight: 700, color: isDone ? '#6B7280' : '#111827', textDecoration: isDone ? 'line-through' : 'none', marginBottom: 2 }}>
+                            {task.title}
+                          </div>
+                          <div style={{ fontSize: 12, color: '#9CA3AF' }}>
+                            {task.code} · {task.creatorTeam || 'Product Team'}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <span
-                        style={{
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          padding: '3px 8px',
-                          borderRadius: '4px',
-                          backgroundColor: isHigh ? '#FEE2E2' : '#FEF3C7',
-                          color: isHigh ? '#991B1B' : '#92400E',
-                        }}
-                      >
-                        {isHigh ? 'Prioritas Tinggi' : 'Prioritas Sedang'}
-                      </span>
-
-                      {task.assignee && (
-                        <div
-                          title={task.assignee.name}
-                          style={{
-                            width: '26px',
-                            height: '26px',
-                            borderRadius: '50%',
-                            backgroundColor: '#000000',
-                            color: '#FFFFFF',
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          {task.assignee.avatar}
-                        </div>
-                      )}
+                      {/* Right: priority + assignee */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                        <span style={{
+                          fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 4,
+                          ...PRIORITY_STYLE[task.priority],
+                        }}>
+                          {PRIORITY_LABEL[task.priority]}
+                        </span>
+                        {task.assignee && (
+                          <div title={task.assignee.name} style={{
+                            width: 26, height: 26, borderRadius: '50%',
+                            background: '#111', color: '#fff',
+                            fontSize: 11, fontWeight: 700,
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          }}>
+                            {task.assignee.avatar}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 
-          {/* Catatan Sprint Card */}
-          <div
-            style={{
-              backgroundColor: '#FFFFFF',
-              border: '1px solid #E5E7EB',
-              borderRadius: '6px',
-              padding: '24px',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-            }}
-          >
-            <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#000000', marginBottom: '14px' }}>
-              Catatan Sprint
-            </h3>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                padding: '12px 14px',
-                backgroundColor: '#F9FAFB',
-                border: '1px solid #E5E7EB',
-                borderRadius: '4px',
-              }}
-            >
-              <LinkIcon size={16} color="#4B5563" style={{ flexShrink: 0 }} />
-              <a
-                href="https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira"
-                target="_blank"
-                rel="noreferrer"
-                style={{
-                  fontSize: '13px',
-                  color: '#2563EB',
-                  textDecoration: 'underline',
-                  wordBreak: 'break-all',
-                }}
-              >
-                https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira?node-id=1-436&amp;t=6tVNlqqW2mJ1RdnY-0
-              </a>
+          {/* Catatan Sprint + Lampiran */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            {/* Catatan Sprint */}
+            <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: 8, padding: 20 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                ≡ Catatan Sprint
+              </h3>
+              {sprint.notesUrl ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 6 }}>
+                  <LinkIcon size={15} color="#6B7280" style={{ flexShrink: 0 }} />
+                  <a href={sprint.notesUrl} target="_blank" rel="noreferrer"
+                    style={{ fontSize: 12, color: '#2563EB', wordBreak: 'break-all', textDecoration: 'underline' }}>
+                    {sprint.notesUrl}
+                  </a>
+                </div>
+              ) : (
+                <div style={{ padding: '10px 12px', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 6 }}>
+                  <a href="https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira"
+                    target="_blank" rel="noreferrer"
+                    style={{ fontSize: 12, color: '#2563EB', wordBreak: 'break-all', textDecoration: 'underline' }}>
+                    https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira?node-id=1-436&t=6tVNlqqW2mJ1RdnY-0
+                  </a>
+                </div>
+              )}
             </div>
-          </div>
 
-          {/* Lampiran Card */}
-          <div
-            style={{
-              backgroundColor: '#FFFFFF',
-              border: '1px solid #E5E7EB',
-              borderRadius: '6px',
-              padding: '24px',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-            }}
-          >
-            <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#000000', marginBottom: '14px' }}>
-              Lampiran (2)
-            </h3>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '12px 14px',
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid #E5E7EB',
-                  borderRadius: '4px',
-                  transition: 'border-color 0.15s',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#000000')}
-                onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E5E7EB')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <FileText size={18} color="#EF4444" />
-                  <div>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>Mockup-v1.pdf</div>
-                    <div style={{ fontSize: '11px', color: '#6B7280' }}>2.4 MB</div>
+            {/* Lampiran */}
+            <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: 8, padding: 20 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                📎 Lampiran ({sprint.attachments?.length ?? 2})
+              </h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {(sprint.attachments?.length ? sprint.attachments : [
+                  { id: 'a1', name: 'Mockup-v1.pdf',      size: '2.4 MB', type: 'pdf' as const },
+                  { id: 'a2', name: 'Specs-Backend.docx', size: '1.1 MB', type: 'doc' as const },
+                ]).map((att) => (
+                  <div key={att.id} style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    padding: '10px 12px', background: '#fff', border: '1px solid #E5E7EB', borderRadius: 6,
+                    transition: 'border-color 0.15s',
+                  }}
+                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#111')}
+                    onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E5E7EB')}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      {att.type === 'pdf'
+                        ? <FileText size={18} color="#EF4444" />
+                        : <File     size={18} color="#2563EB" />
+                      }
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700 }}>{att.name}</div>
+                        <div style={{ fontSize: 11, color: '#9CA3AF' }}>{att.size}</div>
+                      </div>
+                    </div>
+                    <button onClick={() => alert(`Mengunduh: ${att.name}`)}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', padding: 4 }}>
+                      <Download size={15} />
+                    </button>
                   </div>
-                </div>
-                <button
-                  onClick={() => alert('Mengunduh berkas: Mockup-v1.pdf')}
-                  style={{ background: 'none', border: 'none', color: '#4B5563', cursor: 'pointer', padding: '4px' }}
-                  title="Unduh"
-                >
-                  <Download size={16} />
-                </button>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '12px 14px',
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid #E5E7EB',
-                  borderRadius: '4px',
-                  transition: 'border-color 0.15s',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#000000')}
-                onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E5E7EB')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <File size={18} color="#2563EB" />
-                  <div>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>Specs-Backend.docx</div>
-                    <div style={{ fontSize: '11px', color: '#6B7280' }}>1.1 MB</div>
-                  </div>
-                </div>
-                <button
-                  onClick={() => alert('Mengunduh berkas: Specs-Backend.docx')}
-                  style={{ background: 'none', border: 'none', color: '#4B5563', cursor: 'pointer', padding: '4px' }}
-                  title="Unduh"
-                >
-                  <Download size={16} />
-                </button>
+                ))}
               </div>
             </div>
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Diskusi Tim (Collaboration Engine) */}
-        <div
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '1px solid #E5E7EB',
-            borderRadius: '6px',
-            padding: '24px',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-            display: 'flex',
-            flexDirection: 'column',
-            height: '100%',
-            minHeight: '620px',
-          }}
-        >
-          <div style={{ marginBottom: '20px', borderBottom: '1px solid #F3F4F6', paddingBottom: '16px' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#000000', marginBottom: '4px' }}>
-              Diskusi Tim
-            </h3>
-            <p style={{ fontSize: '12px', color: '#6B7280', margin: 0 }}>
-              Ruang obrolan khusus untuk koordinasi internal sprint ini.
+        {/* ── RIGHT: Diskusi Tim ──────────────────────────────────────────── */}
+        <div style={{
+          background: '#fff', border: '1px solid #E5E7EB', borderRadius: 8,
+          display: 'flex', flexDirection: 'column', minHeight: 560,
+          position: 'sticky', top: 20,
+        }}>
+          {/* Chat header */}
+          <div style={{ padding: '18px 20px', borderBottom: '1px solid #F3F4F6' }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>💬 Diskusi Tim</h3>
+            <p style={{ margin: '2px 0 0 0', fontSize: 12, color: '#9CA3AF' }}>
+              Ruang koordinasi internal sprint ini.
             </p>
           </div>
 
-          {/* Comments List */}
-          <div
-            style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '16px',
-              overflowY: 'auto',
-              maxHeight: '420px',
-              marginBottom: '20px',
-              paddingRight: '4px',
-            }}
-          >
+          {/* Date divider */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 20px 0' }}>
+            <div style={{ flex: 1, height: 1, background: '#F3F4F6' }} />
+            <span style={{ fontSize: 11, color: '#9CA3AF', background: '#fff', padding: '0 6px' }}>Hari ini</span>
+            <div style={{ flex: 1, height: 1, background: '#F3F4F6' }} />
+          </div>
+
+          {/* Messages */}
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto', padding: '14px 20px', maxHeight: 340 }}>
             {comments.map((c) => {
               const isMe = c.author.id === currentUser.id;
-
               return (
-                <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-                  <div
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '50%',
-                      backgroundColor: isMe ? '#000000' : '#E5E7EB',
-                      color: isMe ? '#FFFFFF' : '#374151',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
+                <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <div style={{
+                    width: 32, height: 32, borderRadius: '50%', flexShrink: 0,
+                    background: isMe ? '#111' : '#E5E7EB',
+                    color: isMe ? '#fff' : '#374151',
+                    fontSize: 12, fontWeight: 700,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}>
                     {c.author.avatar}
                   </div>
                   <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 700, color: '#111827' }}>
-                        {c.author.name}
-                      </span>
-                      <span style={{ fontSize: '11px', color: '#9CA3AF' }}>
-                        {c.timeString || '09:41 AM'}
-                      </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{c.author.name}</span>
+                      <span style={{ fontSize: 11, color: '#9CA3AF' }}>{c.timeString}</span>
+                      {isMe && <span style={{ fontSize: 11, color: '#9CA3AF', marginLeft: 'auto' }}>Anda</span>}
                     </div>
-                    <div
-                      style={{
-                        backgroundColor: isMe ? '#F3F4F6' : '#F9FAFB',
-                        border: '1px solid #E5E7EB',
-                        padding: '10px 14px',
-                        borderRadius: '6px',
-                        fontSize: '13px',
-                        color: '#111827',
-                        lineHeight: 1.4,
-                      }}
-                    >
+                    <div style={{
+                      background: isMe ? '#111827' : '#F9FAFB',
+                      color: isMe ? '#fff' : '#111827',
+                      border: '1px solid #E5E7EB',
+                      padding: '10px 14px', borderRadius: 6,
+                      fontSize: 13, lineHeight: 1.45,
+                    }}>
                       {c.content}
                     </div>
                   </div>
@@ -516,105 +419,111 @@ export default function SprintBoardPage() {
             })}
           </div>
 
-          {/* New Comment Form */}
-          <form onSubmit={handleSendComment} style={{ marginTop: 'auto' }}>
-            <div
-              style={{
-                border: '1px solid #D1D5DB',
-                borderRadius: '6px',
-                padding: '8px 12px',
-                backgroundColor: '#FFFFFF',
-                transition: 'border-color 0.2s',
-              }}
-            >
-              <textarea
-                placeholder="Tulis pesan untuk tim..."
-                value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                rows={3}
-                style={{
-                  width: '100%',
-                  border: 'none',
-                  outline: 'none',
-                  fontSize: '13px',
-                  resize: 'none',
-                  fontFamily: 'inherit',
-                  color: '#111827',
-                }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
-                <button
-                  type="submit"
-                  disabled={!newComment.trim()}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '6px 14px',
-                    backgroundColor: '#000000',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '4px',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: newComment.trim() ? 'pointer' : 'not-allowed',
-                    opacity: newComment.trim() ? 1 : 0.5,
-                    transition: 'all 0.15s',
-                  }}
-                >
-                  Kirim &rarr;
-                </button>
+          {/* Message input */}
+          <div style={{ padding: '12px 20px 16px', borderTop: '1px solid #F3F4F6', marginTop: 'auto' }}>
+            <form onSubmit={handleSendComment}>
+              <div style={{ border: '1px solid #D1D5DB', borderRadius: 6, padding: '8px 12px', background: '#fff' }}>
+                <textarea
+                  placeholder="Tulis pesan..."
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  rows={2}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendComment(e as any); } }}
+                  style={{ width: '100%', border: 'none', outline: 'none', fontSize: 13, resize: 'none', fontFamily: 'inherit', color: '#111' }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                  <span style={{ fontSize: 11, color: '#9CA3AF' }}>Tekan Enter untuk mengirim</span>
+                  <button type="submit" disabled={!newComment.trim()} style={{
+                    display: 'flex', alignItems: 'center', gap: 4,
+                    padding: '5px 12px', background: newComment.trim() ? '#111' : '#E5E7EB',
+                    color: newComment.trim() ? '#fff' : '#9CA3AF',
+                    border: 'none', borderRadius: 4, fontSize: 12, fontWeight: 700,
+                    cursor: newComment.trim() ? 'pointer' : 'not-allowed', transition: 'all 0.15s',
+                  }}>
+                    <Send size={12} /> Kirim
+                  </button>
+                </div>
               </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       </div>
 
-      {/* Edit Sprint Modal */}
+      {/* ── Edit Sprint Modal ──────────────────────────────────────────────── */}
       <Modal
-        isOpen={showEditModal}
-        onClose={() => setShowEditModal(false)}
+        isOpen={showEdit}
+        onClose={() => setShowEdit(false)}
         title="Edit Sprint"
         footer={
           <>
-            <button className="btn btn--secondary" onClick={() => setShowEditModal(false)}>
-              Batal
-            </button>
-            <button className="btn btn--primary" onClick={handleSaveSprint}>
-              Simpan Perubahan
-            </button>
+            <button className="btn btn--secondary" onClick={() => setShowEdit(false)}>Batal</button>
+            <button className="btn btn--primary" onClick={() => setShowEdit(false)}>Simpan</button>
           </>
         }
       >
-        <form onSubmit={handleSaveSprint}>
+        <div className="form-group">
+          <label className="form-label">Nama Sprint</label>
+          <input className="form-input" value={editForm.name}
+            onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
           <div className="form-group">
-            <label className="form-label">Nama Sprint</label>
-            <input
-              className="form-input"
-              value={editForm.name}
-              onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-              required
-            />
+            <label className="form-label">Tanggal Mulai</label>
+            <input type="date" className="form-input" value={editForm.startDate}
+              onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+          <div className="form-group">
+            <label className="form-label">Tanggal Selesai</label>
+            <input type="date" className="form-input" value={editForm.endDate}
+              onChange={(e) => setEditForm({ ...editForm, endDate: e.target.value })} />
+          </div>
+        </div>
+      </Modal>
+
+      {/* ── Add Task Modal ─────────────────────────────────────────────────── */}
+      <Modal
+        isOpen={showAddTask}
+        onClose={() => setShowAddTask(false)}
+        title="Tambah Tugas ke Sprint"
+        footer={
+          <>
+            <button className="btn btn--secondary" onClick={() => setShowAddTask(false)}>Batal</button>
+            <button className="btn btn--primary" onClick={handleAddTask}>Simpan</button>
+          </>
+        }
+      >
+        <form onSubmit={handleAddTask}>
+          <div className="form-group">
+            <label className="form-label">Judul Tugas <span style={{ color: 'red' }}>*</span></label>
+            <input className="form-input" placeholder="Contoh: Implementasi halaman login"
+              value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })} required />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
             <div className="form-group">
-              <label className="form-label">Tanggal Mulai</label>
-              <input
-                type="date"
-                className="form-input"
-                value={editForm.startDate}
-                onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })}
-              />
+              <label className="form-label">Prioritas</label>
+              <select className="form-input" value={newTask.priority}
+                onChange={(e) => setNewTask({ ...newTask, priority: e.target.value as Task['priority'] })}>
+                <option value="low">Rendah</option>
+                <option value="medium">Sedang</option>
+                <option value="high">Tinggi</option>
+                <option value="critical">Kritis</option>
+              </select>
             </div>
             <div className="form-group">
-              <label className="form-label">Tanggal Selesai</label>
-              <input
-                type="date"
-                className="form-input"
-                value={editForm.endDate}
-                onChange={(e) => setEditForm({ ...editForm, endDate: e.target.value })}
-              />
+              <label className="form-label">Kategori</label>
+              <select className="form-input" value={newTask.category}
+                onChange={(e) => setNewTask({ ...newTask, category: e.target.value as NonNullable<Task['category']> })}>
+                <option value="DESIGN">Design</option>
+                <option value="FRONTEND">Frontend</option>
+                <option value="BACKEND">Backend</option>
+                <option value="OPS">Ops</option>
+              </select>
             </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Deskripsi</label>
+            <textarea className="form-input" rows={2} placeholder="Detail tugas..."
+              value={newTask.description} onChange={(e) => setNewTask({ ...newTask, description: e.target.value })} />
           </div>
         </form>
       </Modal>

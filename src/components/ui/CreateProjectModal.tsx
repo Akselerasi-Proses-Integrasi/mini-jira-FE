@@ -69,7 +69,7 @@ export default function CreateProjectModal({ isOpen, onClose, onCreate }: Create
           overflowY: 'auto',
         }}
       >
-        <h3 style={{ fontSize: '22px', fontWeight: 700, color: '#000000', marginBottom: '8px', textAlign: 'center', letterSpacing: '-0.02em' }}>
+        <h3 style={{ fontSize: '22px', fontWeight: 700, color: '#000000', marginBottom: '8px', textAlign: 'center', letterSpacing: 0 }}>
           Buat Proyek Baru
         </h3>
         <p style={{ fontSize: '13px', color: '#6B7280', lineHeight: 1.5, marginBottom: '28px', textAlign: 'center', maxWidth: '420px', margin: '0 auto 28px' }}>
