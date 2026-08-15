@@ -37,9 +37,9 @@ type KanbanColumn = {
 const TASK_COLUMNS: KanbanColumn[] = [
   { id: 'todo',             label: 'TO DO',            dot: '#6b7280', description: 'Task belum dimulai.' },
   { id: 'in_progress',      label: 'IN PROGRESS',      dot: '#3b82f6', description: 'Sedang dikerjakan.' },
-  { id: 'blocked',          label: 'BLOCKED',          dot: '#ef4444', description: 'Terhambat / menunggu dependensi.' },
   { id: 'waiting_approval', label: 'WAITING APPROVAL', dot: '#f59e0b', description: 'Selesai, menunggu persetujuan.' },
   { id: 'done',             label: 'DONE',             dot: '#22c55e', description: 'Telah disetujui & selesai.' },
+  { id: 'blocked',          label: 'BLOCKED',          dot: '#ef4444', description: 'Terhambat / menunggu dependensi.' },
 ];
 
 const PRIORITY_LABEL: Record<string, string> = {
@@ -94,27 +94,6 @@ export default function SprintBoardPage() {
     setToast({ message, type, key: Date.now() });
     setTimeout(() => setToast(null), 3000);
   };
-
-  // ── Discussion state ──────────────────────────────────────────────────────
-  const [comments, setComments] = useState<Comment[]>([
-    {
-      id: 'dc1',
-      taskId: 'sprint-chat',
-      author: { id: 'u5', name: 'Sarah Lee', email: 'sarah@minijira.com', avatar: 'SL' },
-      content: 'Mockup untuk sidebar sudah saya update di lampiran. Tolong direview ya sebelum diimplementasi.',
-      createdAt: '2026-10-25T09:41:00',
-      timeString: '09:41 AM',
-    },
-    {
-      id: 'dc2',
-      taskId: 'sprint-chat',
-      author: currentUser,
-      content: 'Sip, saya cek sekarang. Target kelar sebelum jam makan siang.',
-      createdAt: '2026-10-25T09:45:00',
-      timeString: '09:45 AM',
-    },
-  ]);
-  const [newComment, setNewComment] = useState('');
 
   // ── Edit sprint modal ─────────────────────────────────────────────────────
   const [showEdit, setShowEdit] = useState(false);
@@ -240,25 +219,6 @@ export default function SprintBoardPage() {
       : 'task-kanban__column--drag-invalid';
   };
 
-  // ── Comment handler ───────────────────────────────────────────────────────
-  const handleSendComment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newComment.trim()) return;
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-    setComments((prev) => [
-      ...prev,
-      {
-        id: 'dc_' + Date.now(),
-        taskId: 'sprint-chat',
-        author: currentUser,
-        content: newComment.trim(),
-        createdAt: now.toISOString(),
-        timeString: timeStr,
-      },
-    ]);
-    setNewComment('');
-  };
 
   // ── Add task handler ──────────────────────────────────────────────────────
   const handleAddTask = (e: React.FormEvent) => {
@@ -501,148 +461,6 @@ export default function SprintBoardPage() {
         })}
       </div>
 
-      {/* ── Bottom Panels: Catatan, Lampiran, Diskusi ───────────────────────── */}
-      <div className="task-kanban__bottom-panels">
-        {/* Catatan Sprint */}
-        <div className="task-kanban__panel">
-          <h3 className="task-kanban__panel-title">
-            ≡ Catatan Sprint
-          </h3>
-          {sprint.notesUrl ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 6 }}>
-              <LinkIcon size={15} color="#6B7280" style={{ flexShrink: 0 }} />
-              <a href={sprint.notesUrl} target="_blank" rel="noreferrer"
-                style={{ fontSize: 12, color: '#2563EB', wordBreak: 'break-all', textDecoration: 'underline' }}>
-                {sprint.notesUrl}
-              </a>
-            </div>
-          ) : (
-            <div style={{ padding: '10px 12px', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 6 }}>
-              <a href="https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira"
-                target="_blank" rel="noreferrer"
-                style={{ fontSize: 12, color: '#2563EB', wordBreak: 'break-all', textDecoration: 'underline' }}>
-                https://www.figma.com/design/fEayDuhHjGilvD7y3ZPp17/Mini-Jira?node-id=1-436&t=6tVNlqqW2mJ1RdnY-0
-              </a>
-            </div>
-          )}
-        </div>
-
-        {/* Lampiran */}
-        <div className="task-kanban__panel">
-          <h3 className="task-kanban__panel-title">
-            📎 Lampiran ({sprint.attachments?.length ?? 2})
-          </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {(sprint.attachments?.length ? sprint.attachments : [
-              { id: 'a1', name: 'Mockup-v1.pdf',      size: '2.4 MB', type: 'pdf' as const },
-              { id: 'a2', name: 'Specs-Backend.docx', size: '1.1 MB', type: 'doc' as const },
-            ]).map((att) => (
-              <div key={att.id} style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                padding: '10px 12px', background: '#fff', border: '1px solid #E5E7EB', borderRadius: 6,
-                transition: 'border-color 0.15s',
-              }}
-                onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#111')}
-                onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#E5E7EB')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {att.type === 'pdf'
-                    ? <FileText size={18} color="#EF4444" />
-                    : <File     size={18} color="#2563EB" />
-                  }
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700 }}>{att.name}</div>
-                    <div style={{ fontSize: 11, color: '#9CA3AF' }}>{att.size}</div>
-                  </div>
-                </div>
-                <button onClick={() => alert(`Mengunduh: ${att.name}`)}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', padding: 4 }}>
-                  <Download size={15} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Diskusi Tim */}
-        <div className="task-kanban__panel" style={{
-          display: 'flex', flexDirection: 'column', minHeight: 300, padding: 0,
-        }}>
-          {/* Chat header */}
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid #F3F4F6' }}>
-            <h3 className="task-kanban__panel-title" style={{ marginBottom: 2 }}>
-              💬 Diskusi Tim
-            </h3>
-            <p style={{ margin: 0, fontSize: 12, color: '#9CA3AF' }}>
-              Ruang koordinasi internal sprint ini.
-            </p>
-          </div>
-
-          {/* Messages */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', padding: '12px 20px', maxHeight: 260 }}>
-            {comments.map((c) => {
-              const isMe = c.author.id === currentUser.id;
-              return (
-                <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                  <div style={{
-                    width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
-                    background: isMe ? '#111' : '#E5E7EB',
-                    color: isMe ? '#fff' : '#374151',
-                    fontSize: 10, fontWeight: 700,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}>
-                    {c.author.avatar}
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>{c.author.name}</span>
-                      <span style={{ fontSize: 10, color: '#9CA3AF' }}>{c.timeString}</span>
-                      {isMe && <span style={{ fontSize: 10, color: '#9CA3AF', marginLeft: 'auto' }}>Anda</span>}
-                    </div>
-                    <div style={{
-                      background: isMe ? '#111827' : '#F9FAFB',
-                      color: isMe ? '#fff' : '#111827',
-                      border: '1px solid #E5E7EB',
-                      padding: '8px 12px', borderRadius: 6,
-                      fontSize: 12, lineHeight: 1.45,
-                    }}>
-                      {c.content}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Message input */}
-          <div style={{ padding: '10px 20px 14px', borderTop: '1px solid #F3F4F6', marginTop: 'auto' }}>
-            <form onSubmit={handleSendComment}>
-              <div style={{ border: '1px solid #D1D5DB', borderRadius: 6, padding: '6px 10px', background: '#fff' }}>
-                <textarea
-                  placeholder="Tulis pesan..."
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  rows={2}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendComment(e as any); } }}
-                  style={{ width: '100%', border: 'none', outline: 'none', fontSize: 12, resize: 'none', fontFamily: 'inherit', color: '#111' }}
-                />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 3 }}>
-                  <span style={{ fontSize: 10, color: '#9CA3AF' }}>Enter untuk mengirim</span>
-                  <button type="submit" disabled={!newComment.trim()} style={{
-                    display: 'flex', alignItems: 'center', gap: 4,
-                    padding: '4px 10px', background: newComment.trim() ? '#111' : '#E5E7EB',
-                    color: newComment.trim() ? '#fff' : '#9CA3AF',
-                    border: 'none', borderRadius: 4, fontSize: 11, fontWeight: 700,
-                    cursor: newComment.trim() ? 'pointer' : 'not-allowed', transition: 'all 0.15s',
-                  }}>
-                    <Send size={11} /> Kirim
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
 
       {/* ── Toast Notification ────────────────────────────────────────────── */}
       {toast && (
@@ -673,12 +491,12 @@ export default function SprintBoardPage() {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
           <div className="form-group">
-            <label className="form-label">Tanggal Mulai</label>
+            <label className="form-label">Tanggal Mulai <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85em', fontWeight: 'normal' }}>(Opsional)</span></label>
             <input type="date" className="form-input" value={editForm.startDate}
               onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })} />
           </div>
           <div className="form-group">
-            <label className="form-label">Tanggal Selesai</label>
+            <label className="form-label">Tanggal Selesai <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85em', fontWeight: 'normal' }}>(Opsional)</span></label>
             <input type="date" className="form-input" value={editForm.endDate}
               onChange={(e) => setEditForm({ ...editForm, endDate: e.target.value })} />
           </div>

@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Bell, Clock } from 'lucide-react';
+import { Search, Menu } from 'lucide-react';
 import { currentUser } from '../../data/mockData';
 
 interface TopBarProps {
-  activeTab?: 'workspace' | 'archive';
-  onTabChange?: (tab: 'workspace' | 'archive') => void;
-  showTabs?: boolean;
+  onMenuClick?: () => void;
 }
 
-export default function TopBar({ activeTab = 'workspace', onTabChange, showTabs = true }: TopBarProps) {
+export default function TopBar({ onMenuClick }: TopBarProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [showUserMenu, setShowUserMenu] = useState(false);
   const navigate = useNavigate();
@@ -17,23 +15,11 @@ export default function TopBar({ activeTab = 'workspace', onTabChange, showTabs 
   return (
     <header className="topbar">
       <div className="topbar__left">
-        {showTabs && (
-          <div className="topbar__tabs">
-            <button
-              className={`topbar__tab${activeTab === 'workspace' ? ' topbar__tab--active' : ''}`}
-              onClick={() => onTabChange?.('workspace')}
-            >
-              Ruang Kerja
-            </button>
-            <button
-              className={`topbar__tab${activeTab === 'archive' ? ' topbar__tab--active' : ''}`}
-              onClick={() => onTabChange?.('archive')}
-            >
-              Arsip
-            </button>
-          </div>
+        {onMenuClick && (
+          <button className="topbar__menu-btn" onClick={onMenuClick}>
+            <Menu size={20} />
+          </button>
         )}
-
         <div className="topbar__search">
           <Search size={16} className="topbar__search-icon" />
           <input
@@ -46,13 +32,6 @@ export default function TopBar({ activeTab = 'workspace', onTabChange, showTabs 
       </div>
 
       <div className="topbar__right">
-        <button className="topbar__icon-btn" title="Notifikasi">
-          <Bell size={20} />
-        </button>
-        <button className="topbar__icon-btn" title="Riwayat">
-          <Clock size={20} />
-        </button>
-
         <div style={{ position: 'relative' }}>
           <button
             className="topbar__avatar"

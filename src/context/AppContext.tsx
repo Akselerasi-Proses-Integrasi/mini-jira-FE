@@ -10,6 +10,10 @@ interface AppContextType {
   tasks: Task[];
   setTasks: React.Dispatch<React.SetStateAction<Task[]>>;
   currentUser: User;
+  // Auth state (FR-URM-04 / FR-URM-06)
+  isAuthenticated: boolean;
+  login: () => void;
+  logout: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -18,13 +22,20 @@ export function AppContextProvider({ children }: { children: ReactNode }) {
   const [projects, setProjects] = useState<Project[]>(initialProjects);
   const [sprints, setSprints] = useState<Sprint[]>(initialSprints);
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const [isAuthenticated, setIsAuthenticated] = useState(true);
+
+  const login = () => setIsAuthenticated(true);
+  const logout = () => setIsAuthenticated(false);
 
   return (
     <AppContext.Provider value={{
       projects, setProjects,
       sprints, setSprints,
       tasks, setTasks,
-      currentUser: initialUser
+      currentUser: initialUser,
+      isAuthenticated,
+      login,
+      logout,
     }}>
       {children}
     </AppContext.Provider>

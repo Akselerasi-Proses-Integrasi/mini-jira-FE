@@ -40,6 +40,7 @@
 
   /* Sidebar */
   --sidebar-width: 240px;
+  --sidebar-width-collapsed: 64px;
   --sidebar-bg: #fafafa;
   --sidebar-border: #e5e7eb;
 
@@ -172,7 +173,7 @@ input, textarea, select {
   display: flex;
   flex-direction: column;
   z-index: 100;
-  transition: transform var(--transition-slow);
+  transition: width var(--transition-slow);
 }
 
 .sidebar__logo {
@@ -279,6 +280,7 @@ input, textarea, select {
   justify-content: space-between;
   padding: 0 var(--space-8);
   z-index: 99;
+  transition: left var(--transition-slow);
 }
 
 .topbar__left {
@@ -412,12 +414,30 @@ input, textarea, select {
   min-height: 100vh;
 }
 
+.app-layout--sidebar-closed .sidebar {
+  width: var(--sidebar-width-collapsed);
+}
+
+.app-layout--sidebar-closed .sidebar__link {
+  justify-content: center;
+  padding: var(--space-3) 0;
+}
+
+.app-layout--sidebar-closed .topbar {
+  left: var(--sidebar-width-collapsed);
+}
+
+.app-layout--sidebar-closed .main-content {
+  margin-left: var(--sidebar-width-collapsed);
+}
+
 .main-content {
   margin-left: var(--sidebar-width);
   margin-top: var(--topbar-height);
   padding: var(--space-8);
   min-height: calc(100vh - var(--topbar-height));
   background: var(--color-bg);
+  transition: margin-left var(--transition-slow);
 }
 
 .page-container {
@@ -1891,6 +1911,13 @@ textarea.form-input {
   }
 }
 
+
+.task-layout {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 24px;
+}
+
 @media (max-width: 768px) {
   .sidebar {
     transform: translateX(-100%);
@@ -3078,5 +3105,139 @@ body {
 @media (max-width: 760px) {
   .task-kanban {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================
+   MOBILE RESPONSIVENESS
+   ========================================== */
+.topbar__menu-btn {
+  display: none;
+  background: none;
+  border: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  padding: var(--space-1);
+}
+
+.sidebar-overlay {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .topbar__menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1000;
+    transform: translateX(0);
+    width: var(--sidebar-width) !important;
+  }
+
+  .app-layout--sidebar-closed .sidebar {
+    transform: translateX(-100%);
+  }
+
+  .sidebar-overlay {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 999;
+  }
+
+  .app-layout--sidebar-closed .sidebar-overlay {
+    display: none;
+  }
+
+  /* Hide floating toggle button on mobile */
+  .sidebar button[style*='absolute'] {
+    display: none !important;
+  }
+
+  .topbar {
+    left: 0 !important;
+    padding: 0 var(--space-4) !important;
+  }
+
+  .app-layout--sidebar-closed .topbar {
+    left: 0 !important;
+  }
+
+  .main-content {
+    margin-left: 0 !important;
+    padding: var(--space-4) !important;
+  }
+
+  .app-layout--sidebar-closed .main-content {
+    margin-left: 0 !important;
+  }
+
+  /* Dashboard grids to single column */
+  .dashboard-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .page-header {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  .page-header__actions {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3) !important;
+  }
+
+  .page-header__actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Modals */
+  .modal-content {
+    width: 95% !important;
+    max-width: 100% !important;
+    margin: var(--space-4) !important;
+  }
+
+  /* Fix grid layouts in forms to 1 column */
+  form [style*='grid-template-columns: 1fr 1fr'],
+  [style*='grid-template-columns: 1fr 1fr'] {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Project overview specific */
+  .project-layout {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Sprints grid */
+  .sprints-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Task cards container (Kanban) */
+  .task-kanban__board {
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+  .task-kanban__column {
+    min-width: 100%;
+    margin-bottom: var(--space-4);
+  }
+
+  .task-layout {
+    grid-template-columns: 1fr !important;
   }
 }

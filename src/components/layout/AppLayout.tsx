@@ -1,31 +1,22 @@
 import { useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 
-export interface AppLayoutContext {
-  activeTab: 'workspace' | 'archive';
-  setActiveTab: (tab: 'workspace' | 'archive') => void;
-}
-
 export default function AppLayout() {
-  const [activeTab, setActiveTab] = useState<'workspace' | 'archive'>('workspace');
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  const handleTabChange = (tab: 'workspace' | 'archive') => {
-    setActiveTab(tab);
-    if (!location.pathname.startsWith('/dashboard')) {
-      navigate('/dashboard');
-    }
-  };
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
 
   return (
-    <div className="app-layout">
-      <Sidebar />
-      <TopBar activeTab={activeTab} onTabChange={handleTabChange} showTabs={true} />
+    <div className={`app-layout ${!isSidebarOpen ? 'app-layout--sidebar-closed' : ''}`}>
+      {/* Mobile Overlay */}
+      {isSidebarOpen && (
+        <div className="sidebar-overlay" onClick={() => setIsSidebarOpen(false)} />
+      )}
+      
+      <Sidebar isOpen={isSidebarOpen} onToggle={() => setIsSidebarOpen(!isSidebarOpen)} />
+      <TopBar onMenuClick={() => setIsSidebarOpen(!isSidebarOpen)} />
       <main className="main-content">
-        <Outlet context={{ activeTab, setActiveTab }} />
+        <Outlet />
       </main>
     </div>
   );

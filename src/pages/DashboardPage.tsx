@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   CheckCircle2,
   GitBranch,
@@ -14,15 +14,15 @@ import CreateProjectModal from '../components/ui/CreateProjectModal';
 import JoinProjectModal from '../components/ui/JoinProjectModal';
 
 export default function DashboardPage() {
-  const context = useOutletContext<{ activeTab?: 'workspace' | 'archive' }>();
-  const activeTab = context?.activeTab || 'workspace';
+  const location = useLocation();
+  const isArchive = location.pathname === '/archive';
   const { projects, setProjects, sprints, tasks, currentUser } = useAppContext();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const navigate = useNavigate();
 
   const filteredProjects = projects.filter((p) =>
-    activeTab === 'workspace' ? true : p.status === 'closed'
+    !isArchive ? p.status === 'active' : p.status === 'closed'
   );
 
   const handleCreateProject = (newProjectData: {
@@ -71,8 +71,12 @@ export default function DashboardPage() {
     <div className="page-container page-container--wide system-page fade-in">
       <div className="page-header">
         <div className="page-header__info">
-          <h2>Ruang Kerja Proyek</h2>
-          <p>Daftar proyek yang sedang berjalan dan dikelola oleh tim Anda.</p>
+          <h2>{isArchive ? 'Arsip Proyek' : 'Ruang Kerja Proyek'}</h2>
+          <p>
+            {isArchive
+              ? 'Daftar proyek yang telah ditutup atau diarsipkan.'
+              : 'Daftar proyek yang sedang berjalan dan dikelola oleh tim Anda.'}
+          </p>
         </div>
         <div className="page-header__actions">
           <button className="btn btn--primary" onClick={() => setShowJoinModal(true)}>
@@ -223,14 +227,14 @@ export default function DashboardPage() {
         {filteredProjects.length === 0 && (
           <div className="empty-state" style={{ gridColumn: '1 / -1' }}>
             <h3 className="empty-state__title">
-              {activeTab === 'workspace' ? 'Belum ada proyek aktif' : 'Belum ada proyek diarsipkan'}
+              {!isArchive ? 'Belum ada proyek aktif' : 'Belum ada proyek diarsipkan'}
             </h3>
             <p className="empty-state__text">
-              {activeTab === 'workspace'
+              {!isArchive
                 ? 'Buat proyek baru atau gabung ke proyek yang sudah ada untuk mulai mengelola tugas dan sprint.'
-                : 'Proyek yang telah ditutup (closed) akan ditampilkan pada tab arsip ini.'}
+                : 'Proyek yang telah ditutup (closed) akan ditampilkan pada halaman arsip ini.'}
             </p>
-            {activeTab === 'workspace' && (
+            {!isArchive && (
               <button className="btn btn--primary" onClick={() => setShowCreateModal(true)}>
                 <Settings size={16} />
                 Buat Proyek Baru

@@ -1,12 +1,14 @@
-import { useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
-import { ArrowLeft, Clock, Send, AlertTriangle, Image as ImageIcon, Link as LinkIcon, X } from 'lucide-react';
+import { ArrowLeft, Clock, Send, AlertTriangle, Image as ImageIcon, Link as LinkIcon, X, Archive } from 'lucide-react';
 import type { Project, Task, TaskStatus, Comment, UserRole } from '../types';
 import {
   taskStatusLabels,
+  taskStatusColors,
   isTransitionAllowed,
   getTransitionBlockedReason,
   getTransitionLabel,
+  ALLOWED_TRANSITIONS,
 } from '../types';
 import { useAppContext } from '../context/AppContext';
 import { hasPermission } from '../utils/rbac';
@@ -20,7 +22,7 @@ export default function TaskDetailPage() {
   const task = tasks.find((t) => t.id === taskId);
   const sprint = sprints.find((s) => s.id === task?.sprintId);
 
-  // Mock comments specific to this task
+  // Comments specific to this task
   const [comments, setComments] = useState<Comment[]>([
     {
       id: 'c1',
@@ -52,6 +54,19 @@ export default function TaskDetailPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
+  // ── Assignee handler ──────────────────────────────────────────────────────
+  const handleAssigneeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    if (isClosed) return;
+    const newAssigneeId = e.target.value;
+    const newAssignee = newAssigneeId ? project.members.find(m => m.user.id === newAssigneeId)?.user : undefined;
+    
+    setTasks(prev => prev.map(t => 
+      t.id === task.id ? { ...t, assignee: newAssignee, updatedAt: new Date().toISOString() } : t
+    ));
+    showToast('Assignee berhasil diperbarui', 'success');
+  };
+
+  // ── Status transition handler ─────────────────────────────────────────────
   const handleStatusChange = (newStatus: TaskStatus) => {
     if (task.status === newStatus || isClosed) return;
 
@@ -60,12 +75,14 @@ export default function TaskDetailPage() {
       return;
     }
 
+    // FR-PMS-06: Approval mode RBAC check
     if (newStatus === 'done' && task.status === 'waiting_approval') {
       if (!hasPermission(currentUserRole, 'APPROVE_TASK', project.approvalMode)) {
         showToast('⛔ Akses ditolak! Hanya Owner atau Team Leader yang dapat menyetujui task.', 'error');
         return;
       }
     }
+    // FR-STM-07: Reopen RBAC check
     if (newStatus === 'in_progress' && task.status === 'done') {
       if (!hasPermission(currentUserRole, 'REOPEN_TASK')) {
         showToast('⛔ Akses ditolak! Hanya Owner atau Team Leader yang dapat me-reopen task.', 'error');
@@ -79,8 +96,55 @@ export default function TaskDetailPage() {
     showToast(`✓ ${getTransitionLabel(task.status, newStatus)}`, 'success');
   };
 
+  // ── Build valid transition buttons ────────────────────────────────────────
+  const getAvailableTransitions = (): { status: TaskStatus; label: string; allowed: boolean; reason?: string }[] => {
+    const transitions = ALLOWED_TRANSITIONS[task.status] ?? [];
+    return transitions.map((targetStatus) => {
+      const label = getTransitionLabel(task.status, targetStatus);
+
+      // Check RBAC for specific transitions
+      if (targetStatus === 'done' && task.status === 'waiting_approval') {
+        const canApprove = hasPermission(currentUserRole, 'APPROVE_TASK', project.approvalMode);
+        if (!canApprove) {
+          return { status: targetStatus, label, allowed: false, reason: 'Hanya Owner/Team Leader (mode Restricted)' };
+        }
+      }
+      if (targetStatus === 'in_progress' && task.status === 'done') {
+        const canReopen = hasPermission(currentUserRole, 'REOPEN_TASK');
+        if (!canReopen) {
+          return { status: targetStatus, label, allowed: false, reason: 'Hanya Owner/Team Leader yang dapat reopen' };
+        }
+      }
+
+      return { status: targetStatus, label, allowed: true };
+    });
+  };
+
+  // ── Transition button style ───────────────────────────────────────────────
+  const getTransitionButtonStyle = (targetStatus: TaskStatus, allowed: boolean): React.CSSProperties => {
+    const baseColor = taskStatusColors[targetStatus];
+    if (!allowed) {
+      return {
+        padding: '8px 14px', fontSize: 13, fontWeight: 600, border: '1px solid #E5E7EB',
+        borderRadius: 6, cursor: 'not-allowed', opacity: 0.5,
+        background: '#F9FAFB', color: '#9CA3AF',
+        display: 'flex', alignItems: 'center', gap: 6, width: '100%', justifyContent: 'center',
+        transition: 'all 0.15s',
+      };
+    }
+    return {
+      padding: '8px 14px', fontSize: 13, fontWeight: 600, border: `1.5px solid ${baseColor}`,
+      borderRadius: 6, cursor: 'pointer',
+      background: '#fff', color: baseColor,
+      display: 'flex', alignItems: 'center', gap: 6, width: '100%', justifyContent: 'center',
+      transition: 'all 0.15s',
+    };
+  };
+
+  // ── Comment handlers ──────────────────────────────────────────────────────
   const handleSendComment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isClosed) return;
     if (!newComment.trim() && !newCommentImage) return;
     const now = new Date();
     setComments((prev) => [
@@ -115,30 +179,64 @@ export default function TaskDetailPage() {
     }
   };
 
+  // ── Render comment content with hyperlinks + auto-detect URLs (FR-CE-03) ─
   const renderCommentContent = (content: string) => {
-    const linkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s]+)\)/g;
-    const parts = [];
+    // First pass: replace markdown-style links [label](url)
+    // Second pass: auto-detect plain URLs
+    const mdLinkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+    const urlRegex = /(https?:\/\/[^\s<]+)/g;
+
+    // Split by markdown links first
+    const segments: (string | React.ReactNode)[] = [];
     let lastIndex = 0;
     let match;
 
-    while ((match = linkRegex.exec(content)) !== null) {
+    while ((match = mdLinkRegex.exec(content)) !== null) {
       if (match.index > lastIndex) {
-        parts.push(content.substring(lastIndex, match.index));
+        segments.push(content.substring(lastIndex, match.index));
       }
-      parts.push(
-        <a key={match.index} href={match[2]} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB', textDecoration: 'underline' }}>
+      segments.push(
+        <a key={`md-${match.index}`} href={match[2]} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB', textDecoration: 'underline' }}>
           {match[1]}
         </a>
       );
-      lastIndex = linkRegex.lastIndex;
+      lastIndex = mdLinkRegex.lastIndex;
     }
-
     if (lastIndex < content.length) {
-      parts.push(content.substring(lastIndex));
+      segments.push(content.substring(lastIndex));
     }
 
-    return parts;
+    // Now process plain-text segments to auto-detect URLs
+    const result: (string | React.ReactNode)[] = [];
+    segments.forEach((seg, segIdx) => {
+      if (typeof seg !== 'string') {
+        result.push(seg);
+        return;
+      }
+      // Split plain text by URLs
+      let plainLastIndex = 0;
+      let urlMatch;
+      const localUrlRegex = /(https?:\/\/[^\s<]+)/g;
+      while ((urlMatch = localUrlRegex.exec(seg)) !== null) {
+        if (urlMatch.index > plainLastIndex) {
+          result.push(seg.substring(plainLastIndex, urlMatch.index));
+        }
+        result.push(
+          <a key={`url-${segIdx}-${urlMatch.index}`} href={urlMatch[0]} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB', textDecoration: 'underline', wordBreak: 'break-all' }}>
+            {urlMatch[0]}
+          </a>
+        );
+        plainLastIndex = localUrlRegex.lastIndex;
+      }
+      if (plainLastIndex < seg.length) {
+        result.push(seg.substring(plainLastIndex));
+      }
+    });
+
+    return result;
   };
+
+  const availableTransitions = getAvailableTransitions();
 
   return (
     <div className="page-container fade-in" style={{ maxWidth: 1000, margin: '0 auto' }}>
@@ -154,7 +252,18 @@ export default function TaskDetailPage() {
         <ArrowLeft size={16} /> Kembali ke Sprint
       </button>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 24 }}>
+      {/* Closed banner */}
+      {isClosed && (
+        <div className="readonly-banner" style={{ marginBottom: 20 }}>
+          <Archive size={18} />
+          <div>
+            <strong>Project Closed — Read Only</strong>
+            <span>Status task dan komentar tidak dapat diubah.</span>
+          </div>
+        </div>
+      )}
+
+      <div className="task-layout">
         {/* Main Content */}
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
@@ -222,57 +331,69 @@ export default function TaskDetailPage() {
               })}
             </div>
 
-            <form onSubmit={handleSendComment}>
-              <div style={{ border: '1px solid #D1D5DB', borderRadius: 6, padding: '12px', background: '#fff' }}>
-                {newCommentImage && (
-                  <div style={{ position: 'relative', display: 'inline-block', marginBottom: 12 }}>
-                    <img src={newCommentImage} alt="Preview" style={{ height: 80, borderRadius: 6, border: '1px solid #E5E7EB' }} />
-                    <button
-                      type="button"
-                      onClick={() => setNewCommentImage(null)}
-                      style={{
-                        position: 'absolute', top: -6, right: -6, background: '#EF4444', color: '#fff',
-                        border: 'none', borderRadius: '50%', width: 20, height: 20,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
-                      }}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                )}
-                <textarea
-                  placeholder="Tambahkan komentar..."
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  rows={3}
-                  style={{ width: '100%', border: 'none', outline: 'none', fontSize: 14, resize: 'none', fontFamily: 'inherit', color: '#111' }}
-                />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" onClick={() => fileInputRef.current?.click()} style={{
-                      background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', padding: '4px 6px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, borderRadius: 4
-                    }} onMouseEnter={(e) => e.currentTarget.style.background = '#F3F4F6'} onMouseLeave={(e) => e.currentTarget.style.background = 'none'}>
-                      <ImageIcon size={16} /> Gambar
-                    </button>
-                    <button type="button" onClick={handleInsertLink} style={{
-                      background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', padding: '4px 6px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, borderRadius: 4
-                    }} onMouseEnter={(e) => e.currentTarget.style.background = '#F3F4F6'} onMouseLeave={(e) => e.currentTarget.style.background = 'none'}>
-                      <LinkIcon size={16} /> Link
-                    </button>
-                    <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageUpload} style={{ display: 'none' }} />
-                  </div>
-                  <button type="submit" disabled={(!newComment.trim() && !newCommentImage) || isClosed} style={{
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    padding: '6px 14px', background: (newComment.trim() || newCommentImage) ? '#111' : '#E5E7EB',
-                    color: (newComment.trim() || newCommentImage) ? '#fff' : '#9CA3AF',
-                    border: 'none', borderRadius: 4, fontSize: 13, fontWeight: 700,
-                    cursor: (newComment.trim() || newCommentImage) ? 'pointer' : 'not-allowed', transition: 'all 0.15s',
-                  }}>
-                    <Send size={14} /> Kirim
-                  </button>
-                </div>
+            {/* Comment Form — fully disabled when closed (FR-PMS-08 / FR-CE-04) */}
+            {isClosed ? (
+              <div style={{
+                padding: '16px', borderRadius: 6, background: '#F9FAFB',
+                border: '1px solid #E5E7EB', textAlign: 'center',
+                fontSize: 13, color: '#9CA3AF', fontWeight: 500,
+              }}>
+                <Archive size={16} style={{ display: 'inline', verticalAlign: -3, marginRight: 6 }} />
+                Komentar dikunci — proyek berstatus <strong>closed</strong>.
               </div>
-            </form>
+            ) : (
+              <form onSubmit={handleSendComment}>
+                <div style={{ border: '1px solid #D1D5DB', borderRadius: 6, padding: '12px', background: '#fff' }}>
+                  {newCommentImage && (
+                    <div style={{ position: 'relative', display: 'inline-block', marginBottom: 12 }}>
+                      <img src={newCommentImage} alt="Preview" style={{ height: 80, borderRadius: 6, border: '1px solid #E5E7EB' }} />
+                      <button
+                        type="button"
+                        onClick={() => setNewCommentImage(null)}
+                        style={{
+                          position: 'absolute', top: -6, right: -6, background: '#EF4444', color: '#fff',
+                          border: 'none', borderRadius: '50%', width: 20, height: 20,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
+                        }}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  )}
+                  <textarea
+                    placeholder="Tambahkan komentar..."
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                    rows={3}
+                    style={{ width: '100%', border: 'none', outline: 'none', fontSize: 14, resize: 'none', fontFamily: 'inherit', color: '#111' }}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button type="button" onClick={() => fileInputRef.current?.click()} style={{
+                        background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', padding: '4px 6px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, borderRadius: 4
+                      }} onMouseEnter={(e) => e.currentTarget.style.background = '#F3F4F6'} onMouseLeave={(e) => e.currentTarget.style.background = 'none'}>
+                        <ImageIcon size={16} /> Gambar
+                      </button>
+                      <button type="button" onClick={handleInsertLink} style={{
+                        background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', padding: '4px 6px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, borderRadius: 4
+                      }} onMouseEnter={(e) => e.currentTarget.style.background = '#F3F4F6'} onMouseLeave={(e) => e.currentTarget.style.background = 'none'}>
+                        <LinkIcon size={16} /> Link
+                      </button>
+                      <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageUpload} style={{ display: 'none' }} />
+                    </div>
+                    <button type="submit" disabled={!newComment.trim() && !newCommentImage} style={{
+                      display: 'flex', alignItems: 'center', gap: 6,
+                      padding: '6px 14px', background: (newComment.trim() || newCommentImage) ? '#111' : '#E5E7EB',
+                      color: (newComment.trim() || newCommentImage) ? '#fff' : '#9CA3AF',
+                      border: 'none', borderRadius: 4, fontSize: 13, fontWeight: 700,
+                      cursor: (newComment.trim() || newCommentImage) ? 'pointer' : 'not-allowed', transition: 'all 0.15s',
+                    }}>
+                      <Send size={14} /> Kirim
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
           </div>
         </div>
 
@@ -282,25 +403,66 @@ export default function TaskDetailPage() {
             <h3 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 16px', color: '#111827' }}>Detail</h3>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* Current Status Badge */}
               <div>
-                <span style={{ display: 'block', fontSize: 12, color: '#6B7280', marginBottom: 4 }}>Status</span>
-                <select
-                  value={task.status}
-                  onChange={(e) => handleStatusChange(e.target.value as TaskStatus)}
-                  disabled={isClosed}
-                  style={{
-                    width: '100%', padding: '8px 10px', fontSize: 13, fontWeight: 600,
-                    border: '1px solid #D1D5DB', borderRadius: 4, outline: 'none',
-                    backgroundColor: '#fff', color: '#111', cursor: isClosed ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  <option value="todo">{taskStatusLabels['todo']}</option>
-                  <option value="in_progress">{taskStatusLabels['in_progress']}</option>
-                  <option value="blocked">{taskStatusLabels['blocked']}</option>
-                  <option value="waiting_approval">{taskStatusLabels['waiting_approval']}</option>
-                  <option value="done">{taskStatusLabels['done']}</option>
-                </select>
+                <span style={{ display: 'block', fontSize: 12, color: '#6B7280', marginBottom: 6 }}>Status Saat Ini</span>
+                <div style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  padding: '6px 12px', borderRadius: 6,
+                  background: taskStatusColors[task.status] + '18',
+                  border: `1.5px solid ${taskStatusColors[task.status]}`,
+                  fontSize: 13, fontWeight: 700, color: taskStatusColors[task.status],
+                }}>
+                  <span style={{
+                    width: 8, height: 8, borderRadius: '50%',
+                    background: taskStatusColors[task.status], display: 'inline-block',
+                  }} />
+                  {taskStatusLabels[task.status]}
+                </div>
               </div>
+
+              {/* Transition Action Buttons (FR-PMS-06 / FR-STM-05 / FR-STM-06 / FR-STM-07) */}
+              {!isClosed && availableTransitions.length > 0 && (
+                <div>
+                  <span style={{ display: 'block', fontSize: 12, color: '#6B7280', marginBottom: 8 }}>Ubah Status</span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {availableTransitions.map(({ status: targetStatus, label, allowed, reason }) => (
+                      <div key={targetStatus}>
+                        <button
+                          onClick={() => allowed && handleStatusChange(targetStatus)}
+                          disabled={!allowed}
+                          style={getTransitionButtonStyle(targetStatus, allowed)}
+                          title={reason || label}
+                          onMouseEnter={(e) => {
+                            if (allowed) {
+                              e.currentTarget.style.background = taskStatusColors[targetStatus];
+                              e.currentTarget.style.color = '#fff';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (allowed) {
+                              e.currentTarget.style.background = '#fff';
+                              e.currentTarget.style.color = taskStatusColors[targetStatus];
+                            }
+                          }}
+                        >
+                          <span style={{
+                            width: 8, height: 8, borderRadius: '50%',
+                            background: allowed ? taskStatusColors[targetStatus] : '#D1D5DB',
+                            display: 'inline-block',
+                          }} />
+                          {label}
+                        </button>
+                        {!allowed && reason && (
+                          <span style={{ fontSize: 11, color: '#EF4444', display: 'block', marginTop: 2, paddingLeft: 4 }}>
+                            {reason}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <span style={{ display: 'block', fontSize: 12, color: '#6B7280', marginBottom: 4 }}>Prioritas</span>
@@ -314,34 +476,21 @@ export default function TaskDetailPage() {
 
               <div>
                 <span style={{ display: 'block', fontSize: 12, color: '#6B7280', marginBottom: 4 }}>Assignee</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {task.assignee ? (
-                    <>
-                      <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#3B82F6', color: '#fff', fontSize: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
-                        {task.assignee.avatar}
-                      </div>
-                      <span style={{ fontSize: 13, fontWeight: 600 }}>{task.assignee.name}</span>
-                    </>
-                  ) : (
-                    <span style={{ fontSize: 13, color: '#9CA3AF' }}>Belum di-assign</span>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <span style={{ display: 'block', fontSize: 12, color: '#6B7280', marginBottom: 4 }}>Reporter</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {task.reporter ? (
-                    <>
-                      <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#10B981', color: '#fff', fontSize: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
-                        {task.reporter.avatar}
-                      </div>
-                      <span style={{ fontSize: 13, fontWeight: 600 }}>{task.reporter.name}</span>
-                    </>
-                  ) : (
-                    <span style={{ fontSize: 13, color: '#9CA3AF' }}>-</span>
-                  )}
-                </div>
+                <select
+                  value={task.assignee?.id || ''}
+                  onChange={handleAssigneeChange}
+                  disabled={isClosed}
+                  style={{
+                    width: '100%', padding: '6px 10px', borderRadius: 6,
+                    border: '1px solid #E5E7EB', background: isClosed ? '#F3F4F6' : '#fff',
+                    fontSize: 13, color: '#111827', cursor: isClosed ? 'not-allowed' : 'pointer'
+                  }}
+                >
+                  <option value="">Belum di-assign</option>
+                  {project.members.map(m => (
+                    <option key={m.user.id} value={m.user.id}>{m.user.name}</option>
+                  ))}
+                </select>
               </div>
             </div>
 

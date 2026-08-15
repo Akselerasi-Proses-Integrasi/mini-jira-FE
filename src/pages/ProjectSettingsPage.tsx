@@ -20,6 +20,9 @@ export default function ProjectSettingsPage() {
 
   const canManageProject = hasPermission(currentUserRole, 'MANAGE_PROJECT');
   const isClosed = status === 'closed';
+  // Status dropdown remains accessible for Owner even when closed (FR-PMS-09: Reopen Project)
+  const isStatusLocked = !canManageProject;
+  // Other configuration fields are locked when closed OR when not Owner
   const isFormLocked = !canManageProject || isClosed;
 
   // Ambil data sprint yang ada di project ini untuk di assign
@@ -179,7 +182,7 @@ export default function ProjectSettingsPage() {
             <select
               value={status}
               onChange={handleStatusChange}
-              disabled={!canManageProject}
+              disabled={isStatusLocked}
               style={{
                 width: '100%',
                 padding: '10px 14px',
@@ -190,8 +193,8 @@ export default function ProjectSettingsPage() {
                 outline: 'none',
                 color: status === 'active' ? '#166534' : '#374151',
                 backgroundColor: status === 'active' ? '#F0FDF4' : '#F3F4F6',
-                cursor: canManageProject ? 'pointer' : 'not-allowed',
-                opacity: canManageProject ? 1 : 0.7,
+                cursor: !isStatusLocked ? 'pointer' : 'not-allowed',
+                opacity: !isStatusLocked ? 1 : 0.7,
               }}
             >
               <option value="active">Aktif &mdash; Proyek sedang berjalan</option>
